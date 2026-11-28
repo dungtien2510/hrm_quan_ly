@@ -1093,3 +1093,19 @@ tr.mo td {
   top: 0;
   z-index: 1;
 }
+/* ---------- Luot 7: form ho so ---------- */
+.the-dong-dau {
+  margin-bottom: 8px;
+}
+.the-dong-dau strong {
+  font-weight: 600;
+}
+.the-dong-dau .nut {
+  margin-left: auto;
+}
+.the-dong + .nut-phu {
+  margin-top: 4px;
+}
+.noi-dung-tab .phan > .nut-phu {
+  margin-top: 4px;
+}
