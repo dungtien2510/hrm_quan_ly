@@ -1119,3 +1119,141 @@ tr.mo td {
 .noi-dung-tab .phan > .nut-phu {
   margin-top: 4px;
 }
+/* ---------- Luot 10: tim kiem va bo loc ---------- */
+.thanh-tim {
+  max-width: none;
+}
+.thanh-tim-dong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.thanh-tim-dong .o-tim-chinh {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.thanh-tim-dong select {
+  flex: 0 1 260px;
+  min-width: 0;
+}
+.o-can-cuoc {
+  width: 260px;
+}
+
+.bang-loc {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.bo-loc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bang-loc-dau {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dieu-kien {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  background: var(--color-surface);
+}
+.dieu-kien-dau {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.dieu-kien-dau strong {
+  margin-right: auto;
+  font-weight: 600;
+}
+.dieu-kien-dau .nut {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.luoi-tham-so {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+  align-items: start;
+}
+.nhan-tham-so {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+.chon-nhieu {
+  max-height: 160px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.nhom-loc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius-md);
+}
+.noi-loc {
+  margin: 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.chon-them {
+  max-width: 320px;
+}
+
+.ket-qua-dau {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.chip-loc {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+.nut-sap-xep {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.nut-sap-xep:hover {
+  color: var(--color-text);
+}
+.bang th[aria-sort] .nut-sap-xep {
+  color: var(--color-primary);
+  font-weight: 600;
+}
