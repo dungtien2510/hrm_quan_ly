@@ -438,9 +438,19 @@ input.o-so {
 }
 
 /* ---------- Huy hieu ---------- */
-.the-do,
+/* .the-do,
 .the-vang,
 .the-trang-thai {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+} */
+.the-do,
+.the-vang {
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
@@ -457,9 +467,9 @@ input.o-so {
   background: var(--color-warning-soft);
   color: var(--color-warning);
 }
-.the-trang-thai {
+/* .the-trang-thai {
   color: var(--color-on-primary);
-} /* nen lay tu danh muc (style gan trong JSX) */
+} nen lay tu danh muc (style gan trong JSX) */
 .tab .the-do {
   margin-left: 6px;
 }
