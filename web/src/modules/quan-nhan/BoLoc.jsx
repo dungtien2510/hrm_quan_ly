@@ -367,7 +367,7 @@ export default function BoLocNhap({ defs, nhap, doi }) {
         .then((kq) => setDm((c) => ({ ...c, [loai]: kq.dong })))
         .catch(() => setDm((c) => ({ ...c, [loai]: [] })));
     }
-  });
+  }, [nhap, defs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function themDieuKien(khoaNhom, id) {
     const dk = {

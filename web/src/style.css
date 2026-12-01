@@ -1257,3 +1257,15 @@ tr.mo td {
   color: var(--color-primary);
   font-weight: 600;
 }
+/* ---------- Luot 11: tro nang ---------- */
+.chi-doc-man-hinh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
