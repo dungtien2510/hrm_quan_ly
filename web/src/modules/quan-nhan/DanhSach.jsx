@@ -20,6 +20,10 @@ const CAC_THAM_SO_URL = [
   "trang",
   "soDong",
 ];
+const GIOI_HAN_LOC = 8000; // phai khop voi loc: z.string().max(8000) o server/modules/quan-nhan/tim-kiem.js
+const GIOI_HAN_LOC_TREN_URL = 12000; // do dai sau khi ma hoa de nam tren dia chi trang (Node gioi han khoang 16 KB cho phan dau yeu cau)
+const GIOI_HAN_TU_KHOA = 200; // khop voi q: z.string().max(100)
+const NHAN_QUYEN = { loc: "bộ lọc", muc: "mục tìm kiếm", cot: "cột sắp xếp" };
 
 // Trang thai rong: bieu tuong nho + cau giai thich + (tuy chon) nut hanh dong.
 function TrangThaiRong({ tieuDe, moTa, children }) {
@@ -61,13 +65,15 @@ export default function DanhSach() {
   const { nguoiDung, xuLyLoiApi } = dungXacThuc();
   const laAdmin = nguoiDung.loai === "admin";
   const [tham, setTham] = useSearchParams();
-  const qUrl = tham.get("q") || "";
+  // const qUrl = tham.get("q") || "";
+  const qUrl = (tham.get("q") || "").slice(0, GIOI_HAN_TU_KHOA); // dia chi co the bi go tay, khong chi co o nhap
   const mucUrl = tham.get("muc") || "";
   const locUrl = tham.get("loc") || "";
 
   const [dn, setDn] = useState(null); // dinh nghia: bo loc, cot, pham vi tim ma tai khoan nay duoc dung
   const [du, setDu] = useState(null);
   const [loi, setLoi] = useState("");
+  const [loiQuyen, setLoiQuyen] = useState(null); // { loai, khoa }: dia chi trang dung thu tai khoan nay khong duoc dung
   const [loiForm, setLoiForm] = useState("");
   const [q, setQ] = useState(qUrl);
   const [muc, setMuc] = useState(mucUrl);
@@ -115,8 +121,17 @@ export default function DanhSach() {
     }
     let huy = false;
     const p = new URLSearchParams();
+    // for (const k of CAC_THAM_SO_URL) {
+    //   const v = tham.get(k);
+    //   if (v) {
+    //     p.set(k, v);
+    //   }
+    // }
     for (const k of CAC_THAM_SO_URL) {
-      const v = tham.get(k);
+      let v = tham.get(k);
+      if (k === "q" && v) {
+        v = v.slice(0, GIOI_HAN_TU_KHOA); // khop gioi han 100 ky tu cua may chu
+      }
       if (v) {
         p.set(k, v);
       }
@@ -125,6 +140,7 @@ export default function DanhSach() {
       p.set("canCuoc", canCuoc);
     }
     setLoi("");
+    setLoiQuyen(null);
     goiApi("/api/quan-nhan/tim-kiem?" + p.toString())
       .then((kq) => {
         if (!huy) {
@@ -134,7 +150,19 @@ export default function DanhSach() {
       .catch((e) => {
         if (!huy) {
           setDu(null);
-          setLoi(e.message);
+          if (
+            e.trangThai === 403 &&
+            e.du &&
+            /^THIEU_QUYEN_/.test(e.du.ma || "")
+          ) {
+            // May chu van tu choi dung nhu cu; chi doi cach noi cho de hieu.
+            setLoiQuyen({
+              loai: e.du.ma.slice("THIEU_QUYEN_".length).toLowerCase(),
+              khoa: e.du.khoa,
+            });
+          } else {
+            setLoi(e.message);
+          }
           xuLyLoiApi(e);
         }
       });
@@ -144,10 +172,11 @@ export default function DanhSach() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dn, chuoiTham, canCuoc, xuLyLoiApi]);
 
-  const capNhatUrl = (viec) => {
+  // thay = true: thay muc lich su hien tai (dung cho sap xep, doi trang, doi so dong) de nut Quay lai khong bi "ngap".
+  const capNhatUrl = (viec, thay = false) => {
     const p = new URLSearchParams(tham);
     viec(p);
-    setTham(p);
+    setTham(p, { replace: thay });
   };
 
   function apDung(suKien) {
@@ -171,6 +200,17 @@ export default function DanhSach() {
       setMoLoc(true);
       return;
     }
+    const chuoiLoc = kq.bieuThuc ? JSON.stringify(kq.bieuThuc) : "";
+    if (
+      chuoiLoc.length > GIOI_HAN_LOC ||
+      encodeURIComponent(chuoiLoc).length > GIOI_HAN_LOC_TREN_URL
+    ) {
+      setLoiForm(
+        "Bộ lọc quá dài để gửi đi. Hãy bớt điều kiện, hoặc bớt các giá trị đã tick trong một điều kiện, rồi thử lại.",
+      );
+      setMoLoc(true);
+      return;
+    }
     setCanCuoc(cc);
     capNhatUrl((p) => {
       if (tuKhoa) {
@@ -183,8 +223,8 @@ export default function DanhSach() {
       } else {
         p.delete("muc");
       }
-      if (kq.bieuThuc) {
-        p.set("loc", JSON.stringify(kq.bieuThuc));
+      if (chuoiLoc) {
+        p.set("loc", chuoiLoc);
       } else {
         p.delete("loc");
       }
@@ -206,6 +246,21 @@ export default function DanhSach() {
     });
   }
 
+  // Dung khi dia chi trang chua thu tai khoan nay khong duoc dung: bo ca sap xep, thay muc lich su de Quay lai khong ve dia chi loi.
+  function boThamSoSai() {
+    setQ("");
+    setMuc("");
+    setSoCC("");
+    setCanCuoc("");
+    setNhapLoc(nhapTrong());
+    setLoiForm("");
+    capNhatUrl((p) => {
+      for (const k of ["q", "muc", "loc", "sapXep", "huong", "trang"]) {
+        p.delete(k);
+      }
+    }, true);
+  }
+
   function sapXepTheo(ma) {
     capNhatUrl((p) => {
       if (du && du.sapXep === ma) {
@@ -215,15 +270,15 @@ export default function DanhSach() {
         p.set("huong", "tang");
       }
       p.delete("trang");
-    });
+    }, true);
   }
 
-  const chuyenTrang = (t) => capNhatUrl((p) => p.set("trang", String(t)));
+  const chuyenTrang = (t) => capNhatUrl((p) => p.set("trang", String(t)), true);
   const doiSoDong = (n) =>
     capNhatUrl((p) => {
       p.set("soDong", n);
       p.delete("trang");
-    });
+    }, true);
 
   const dangLoc = Boolean(qUrl || mucUrl || locUrl || canCuoc);
   const phamViChon = dn && muc ? dn.phamViTim.find((x) => x.muc === muc) : null;
@@ -241,6 +296,18 @@ export default function DanhSach() {
           </Link>
         )}
       </div>
+      {/* Vung doc cho trinh doc man hinh: bao ket qua moi moi khi tim/loc/doi trang xong. */}
+      <p className="chi-doc-man-hinh" role="status">
+        {du
+          ? "Tìm thấy " +
+            du.tong +
+            " hồ sơ. Trang " +
+            du.trang +
+            " trên " +
+            du.soTrang +
+            "."
+          : ""}
+      </p>
 
       {dn && (
         <form className="hop-ngang thanh-tim" onSubmit={apDung}>
@@ -249,6 +316,7 @@ export default function DanhSach() {
               className="o-tim-chinh"
               type="search"
               value={q}
+              maxLength={GIOI_HAN_TU_KHOA}
               onChange={(e) => setQ(e.target.value)}
               aria-label="Từ khóa tìm kiếm"
               placeholder={
@@ -273,6 +341,11 @@ export default function DanhSach() {
               Tìm
             </button>
           </div>
+          {q.length >= GIOI_HAN_TU_KHOA && (
+            <p className="phu">
+              Từ khóa tối đa {GIOI_HAN_TU_KHOA} ký tự: phần dài hơn đã bị cắt.
+            </p>
+          )}
           {phamViChon && (
             <p className="phu">
               Tìm trong các trường: {phamViChon.truong.join(", ")}. Không phân
@@ -334,7 +407,26 @@ export default function DanhSach() {
           {loi}
         </div>
       )}
-      {!du && !loi && <p className="phu">Đang tải...</p>}
+      {loiQuyen && (
+        <div className="canh-bao" role="alert">
+          <span>
+            Tài khoản của bạn không được dùng{" "}
+            {NHAN_QUYEN[loiQuyen.loai] || "chức năng"} có trong đường dẫn này
+            {loiQuyen.khoa ? " (mã: " + loiQuyen.khoa + ")" : ""}.
+          </span>
+          <p className="phu">
+            Thường gặp khi mở đường dẫn do tài khoản khác gửi, vì mỗi tài khoản
+            có quyền riêng. Bỏ tìm kiếm, bộ lọc và sắp xếp trong đường dẫn để
+            xem danh sách bình thường.
+          </p>
+          <div>
+            <button type="button" className="nut" onClick={boThamSoSai}>
+              Xem danh sách bình thường
+            </button>
+          </div>
+        </div>
+      )}
+      {!du && !loi && !loiQuyen && <p className="phu">Đang tải...</p>}
 
       {du && (
         <>

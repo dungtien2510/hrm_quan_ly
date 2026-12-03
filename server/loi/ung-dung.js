@@ -33,11 +33,6 @@ function taoUngDung(tuyChon) {
 
   const app = express();
   app.disable("x-powered-by");
-  // API tra du lieu rieng tu: khong cho trinh duyet hay may trung gian luu lai (may con dung chung nhieu nguoi).
-  app.use("/api", (req, res, next) => {
-    res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
-    next();
-  });
   app.use(express.json({ limit: "1mb" }));
   app.use(xacThuc.nap);
   app.use("/api", xacThuc.kiemTraCsrf);
@@ -106,11 +101,9 @@ function taoUngDung(tuyChon) {
     // Loi do nguoi dung gui (file qua lon 413, JSON hong 400...) tra dung ma, khong bao la loi may chu.
     const ma = loi.status || loi.statusCode;
     if (Number.isInteger(ma) && ma >= 400 && ma < 500) {
-      res
-        .status(ma)
-        .json({
-          loi: ma === 413 ? "Dữ liệu gửi lên quá lớn" : "Yêu cầu không hợp lệ",
-        });
+      res.status(ma).json({
+        loi: ma === 413 ? "Dữ liệu gửi lên quá lớn" : "Yêu cầu không hợp lệ",
+      });
       return;
     }
     console.error(

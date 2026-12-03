@@ -95,7 +95,7 @@ const luocDoTruyVan = z
   .object({
     q: z.string().max(100).optional(),
     muc: z.string().max(40).optional(),
-    loc: z.string().max(4000).optional(),
+    loc: z.string().max(8000).optional(),
     canCuoc: z
       .string()
       .regex(/^\d{6,20}$/)
