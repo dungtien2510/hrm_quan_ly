@@ -33,6 +33,12 @@ function taoUngDung(tuyChon) {
 
   const app = express();
   app.disable("x-powered-by");
+  // May con dung chung nhieu nguoi: KHONG cho trinh duyet hay may trung gian luu cache bat ky phan hoi /api nao
+  // (ho so, quyen, ket qua tim kiem co the lo cho nguoi dung sau). Dat TRUOC moi thu khac de ca loi 400/401/404 cung co.
+  app.use("/api", (req, res, next) => {
+    res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
+    next();
+  });
   app.use(express.json({ limit: "1mb" }));
   app.use(xacThuc.nap);
   app.use("/api", xacThuc.kiemTraCsrf);
