@@ -358,7 +358,8 @@ const CAC_BO_LOC = {
       )
       .refine(tuDenNamHopLe, '"tu_nam" không được lớn hơn "den_nam"'),
     bienDich(d) {
-      const ds = ["k.quan_nhan_id = q.id"];
+      // const ds = ["k.quan_nhan_id = q.id"];
+      const ds = [];
       const tham = [];
       if (d.ids !== undefined) {
         ds.push("k.hinh_thuc_khen_thuong_id IN (" + dauHoi(d.ids.length) + ")");
@@ -372,9 +373,18 @@ const CAC_BO_LOC = {
         ds.push("k.thoi_diem_nam <= ?");
         tham.push(d.den_nam);
       }
+      // return {
+      //   sql:
+      //     "EXISTS (SELECT 1 FROM khen_thuong k WHERE " + ds.join(" AND ") + ")",
+      //   tham,
+      // };
+      // Dung "id IN (truy van doc lap)" thay cho EXISTS tuong quan: khi chua co thong ke, SQLite co the chon nham chi muc
+      // theo hinh_thuc (it chon loc) roi quet lai cho TUNG ho so (cham ~1,4 giay o 5.000 ho so).
       return {
         sql:
-          "EXISTS (SELECT 1 FROM khen_thuong k WHERE " + ds.join(" AND ") + ")",
+          "q.id IN (SELECT k.quan_nhan_id FROM khen_thuong k WHERE " +
+          ds.join(" AND ") +
+          ")",
         tham,
       };
     },
@@ -401,7 +411,8 @@ const CAC_BO_LOC = {
       .strict()
       .refine(tuDenNamHopLe, '"tu_nam" không được lớn hơn "den_nam"'),
     bienDich(d) {
-      const ds = ["kl.quan_nhan_id = q.id", "kl.loai = 'ky_luat'"];
+      // const ds = ["kl.quan_nhan_id = q.id", "kl.loai = 'ky_luat'"];
+      const ds = ["kl.loai ='ky_luat'"];
       const tham = [];
       if (d.tu_nam !== undefined) {
         ds.push("kl.thoi_diem_nam >= ?");
@@ -414,9 +425,16 @@ const CAC_BO_LOC = {
       if (d.con_hieu_luc === true) {
         ds.push("kl.con_hieu_luc = 1");
       }
+      // return {
+      //   sql:
+      //     "EXISTS (SELECT 1 FROM ky_luat_tien_an_tien_su kl WHERE " +
+      //     ds.join(" AND ") +
+      //     ")",
+      //   tham,
+      // };
       return {
         sql:
-          "EXISTS (SELECT 1 FROM ky_luat_tien_an_tien_su kl WHERE " +
+          "q.id IN (SELECT kl.quan_nhan_id FROM ky_luat_tien_an_tien_su kl WHERE " +
           ds.join(" AND ") +
           ")",
         tham,
