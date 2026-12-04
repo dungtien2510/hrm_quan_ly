@@ -217,12 +217,36 @@ const CAC_BO_LOC = {
         ngay: ngay.optional(),
       })
       .strict(),
+    // bienDich(d, nc) {
+    //   const n = d.ngay || nc.homNay;
+    //   let sql =
+    //     "EXISTS (SELECT 1 FROM trang_thai_quan_nhan t WHERE t.quan_nhan_id = q.id AND t.trang_thai_id IN (" +
+    //     dauHoi(d.ids.length) +
+    //     ") AND t.tu_ngay <= ? AND COALESCE(t.den_ngay, '9999-12-31') >= ?)";
+    //   const tham = [...d.ids, n, n];
+    //   // "Co mat" la trang thai mac dinh: nguoi khong co khoang trang thai nao bao trum ngay do cung la "Co mat".
+    //   if (
+    //     nc.idCoMat !== null &&
+    //     nc.idCoMat !== undefined &&
+    //     d.ids.includes(nc.idCoMat)
+    //   ) {
+    //     sql =
+    //       "(" +
+    //       sql +
+    //       " OR NOT EXISTS (SELECT 1 FROM trang_thai_quan_nhan t2 WHERE t2.quan_nhan_id = q.id AND t2.tu_ngay <= ? AND COALESCE(t2.den_ngay, '9999-12-31') >= ?))";
+    //     tham.push(n, n);
+    //   }
+    //   return { sql, tham };
+    // },
     bienDich(d, nc) {
       const n = d.ngay || nc.homNay;
+      // Moi nguoi chi co MOT trang thai moi ngay: khoang bao trum ngay do co "tu_ngay" muon nhat (bang nhau thi id lon nhat).
+      // Cung quy tac voi trangThaiNgay va the tong quan, de bam vao the ra dung so nguoi ke ca khi du lieu co hai khoang chong nhau.
       let sql =
         "EXISTS (SELECT 1 FROM trang_thai_quan_nhan t WHERE t.quan_nhan_id = q.id AND t.trang_thai_id IN (" +
         dauHoi(d.ids.length) +
-        ") AND t.tu_ngay <= ? AND COALESCE(t.den_ngay, '9999-12-31') >= ?)";
+        ") AND t.id = (SELECT u.id FROM trang_thai_quan_nhan u WHERE u.quan_nhan_id = q.id AND u.tu_ngay <= ? " +
+        "AND COALESCE(u.den_ngay, '9999-12-31') >= ? ORDER BY u.tu_ngay DESC, u.id DESC LIMIT 1))";
       const tham = [...d.ids, n, n];
       // "Co mat" la trang thai mac dinh: nguoi khong co khoang trang thai nao bao trum ngay do cung la "Co mat".
       if (
