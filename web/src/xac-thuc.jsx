@@ -6,6 +6,7 @@ import {
   useId,
   useState,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import { datMaCsrf, goiApi } from "./api.js";
 
 const NguCanhXacThuc = createContext(null);
@@ -112,6 +113,7 @@ function OMatKhau({ nhan, giaTri, doi, autoComplete }) {
 
 export function DangNhap() {
   const { dangNhap } = dungXacThuc();
+  const dieuHuong = useNavigate();
   const [ten, setTen] = useState("");
   const [matKhau, setMatKhau] = useState("");
   const [loi, setLoi] = useState("");
@@ -126,6 +128,7 @@ export function DangNhap() {
     setLoi("");
     try {
       await dangNhap(ten.trim(), matKhau, dayPhienCu);
+      dieuHuong("/", { replace: true }); // dang nhap xong vao thang trang chu (Tong quan)
     } catch (e) {
       if (e.du && e.du.coPhienCu) {
         setCoPhienCu(true);
