@@ -76,6 +76,7 @@ function chuDau(hoTen) {
   return tu.charAt(0).toUpperCase();
 }
 
+// Trang chu DU PHONG cua loi: chi dung khi KHONG co mo-dun nao khai bao duong dan "/" (vd mo-dun tong-quan).
 function TrangChu() {
   const { nguoiDung, quyen } = dungXacThuc();
   const [trangThai, setTrangThai] = useState("Đang kiểm tra máy chủ...");
@@ -125,6 +126,9 @@ function KhongTimThay() {
   return <h1>Không tìm thấy trang</h1>;
 }
 
+// Mo-dun nao khai bao route "/" thi la TRANG CHU; loi khong can biet ten mo-dun do.
+const coTrangChuCuaMoDun = dsRoute.some((r) => r.duongDan === "/");
+
 function KhungChinh() {
   const { dangTai, nguoiDung, dangXuat } = dungXacThuc();
   if (dangTai) {
@@ -138,14 +142,20 @@ function KhungChinh() {
   }
   // Menu chi la tien loi: moi API van duoc may chu kiem tra quyen rieng.
   const laAdmin = nguoiDung.loai === "admin";
-  const menuNghiepVu = dsMenu.filter((muc) => !muc.chiAdmin);
-  const menuQuanTri = laAdmin ? dsMenu.filter((muc) => muc.chiAdmin) : [];
+  const menuTrangChu = dsMenu.filter((muc) => muc.duongDan === "/");
+  const menuNghiepVu = dsMenu.filter(
+    (muc) => !muc.chiAdmin && muc.duongDan !== "/",
+  );
+  const menuQuanTri = laAdmin
+    ? dsMenu.filter((muc) => muc.chiAdmin && muc.duongDan !== "/")
+    : [];
   const hienMuc = (muc) => (
     <MucMenu
       key={muc.moDun + ":" + muc.id}
       duongDan={muc.duongDan}
       nhan={muc.nhan}
       bieuTuong={muc.bieuTuong}
+      end={muc.duongDan === "/"}
     />
   );
   return (
@@ -160,8 +170,12 @@ function KhungChinh() {
           <span className="thuong-hieu-ten">Quản lý quân nhân</span>
         </div>
         <nav aria-label="Điều hướng chính">
-          <div className="menu-nhom">Tổng quan</div>
-          <MucMenu duongDan="/" nhan="Trang chủ" bieuTuong="trang_chu" end />
+          <div className="menu-nhom">Chung</div>
+          {coTrangChuCuaMoDun ? (
+            menuTrangChu.map(hienMuc)
+          ) : (
+            <MucMenu duongDan="/" nhan="Trang chủ" bieuTuong="trang_chu" end />
+          )}
           {menuNghiepVu.length > 0 && (
             <div className="menu-nhom">Nghiệp vụ</div>
           )}
@@ -196,7 +210,7 @@ function KhungChinh() {
         <main className="noi-dung">
           <div className="noi-dung-trong">
             <Routes>
-              <Route path="/" element={<TrangChu />} />
+              {!coTrangChuCuaMoDun && <Route path="/" element={<TrangChu />} />}
               <Route path="/doi-mat-khau" element={<DoiMatKhau />} />
               {dsRoute.map((r) => (
                 <Route key={r.duongDan} path={r.duongDan} element={r.phanTu} />

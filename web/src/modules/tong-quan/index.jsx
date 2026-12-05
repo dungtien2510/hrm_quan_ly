@@ -1,16 +1,20 @@
+import { Navigate } from "react-router-dom";
 import TongQuan from "./TongQuan.jsx";
 
-// Mo-dun giao dien "tong-quan": the so lieu quan so, dang lam viec, vang hom nay, canh bao sap nghi huu.
+// Mo-dun giao dien "tong-quan": TRANG CHU cua phan mem (duong dan "/"). Dia chi cu "/tong-quan" tu chuyen ve "/".
 export default {
   ten: "tong-quan",
   menu: [
     {
       id: "tong-quan",
       nhan: "Tổng quan",
-      duongDan: "/tong-quan",
+      duongDan: "/",
       thuTu: 5,
-      bieuTuong: "lich",
+      bieuTuong: "trang_chu",
     },
   ],
-  routes: [{ duongDan: "/tong-quan", phanTu: <TongQuan /> }],
+  routes: [
+    { duongDan: "/", phanTu: <TongQuan /> },
+    { duongDan: "/tong-quan", phanTu: <Navigate to="/" replace /> },
+  ],
 };
