@@ -317,7 +317,7 @@ function dangKyTimKiem(router, boiCanh) {
         }
         loc = bienDichBieuThuc(
           bieuThuc,
-          { homNay, idCoMat: layIdCoMat() },
+          { db, homNay, idCoMat: layIdCoMat() },
           (id) => {
             if (!req.quyen.coBoLoc(id)) {
               thieuQuyen(req, "loc", id, "Không có quyền dùng bộ lọc");

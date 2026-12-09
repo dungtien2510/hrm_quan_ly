@@ -21,8 +21,9 @@ function docSoThangCanhBao(db) {
   return Number.isInteger(n) && n >= 1 && n <= 120 ? n : SO_THANG_MAC_DINH;
 }
 
-// Hop dong voi Buoc 9: server/modules/quy-tac/nghi-huu.js xuat ra danhSachSapNghiHuu(db, soThang) tra ve mang
-// [{ id, ma_quan_nhan, ho_ten_khai_sinh, ngay_nghi_huu: 'yyyy-mm-dd' }]. Chua co file do thi tra danh sach rong (khong loi).
+// Hop dong voi Buoc 9: server/modules/quy-tac/nghi-huu.js xuat ra tongHopSapNghiHuu(db, soThang) tra ve
+// { danhSach: [{ id, ma_quan_nhan, ho_ten_khai_sinh, ngay_nghi_huu, qua_han }], chuaCoQuyTac, soChuaXacDinh }.
+// Chua co file do thi coi nhu chua co quy tac (danh sach rong, khong loi).
 function layDanhSachSapNghiHuu(db, soThang) {
   let mod;
   try {
@@ -32,21 +33,25 @@ function layDanhSachSapNghiHuu(db, soThang) {
       loi.code === "MODULE_NOT_FOUND" &&
       /quy-tac[\\/]nghi-huu/.test(loi.message)
     ) {
-      return { danhSach: [], chuaCoQuyTac: true };
+      return { danhSach: [], chuaCoQuyTac: true, soChuaXacDinh: 0 };
     }
     throw loi;
   }
+  const kq = mod.tongHopSapNghiHuu(db, soThang);
   // Chi giu dung cac truong cho phep, khong tin mo-dun kia tra gi thi gui nguyen.
-  const danhSach = mod
-    .danhSachSapNghiHuu(db, soThang)
-    .slice(0, TOI_DA_DONG_NGHI_HUU)
-    .map((h) => ({
-      id: h.id,
-      ma_quan_nhan: h.ma_quan_nhan,
-      ho_ten_khai_sinh: h.ho_ten_khai_sinh,
-      ngay_nghi_huu: h.ngay_nghi_huu,
-    }));
-  return { danhSach, chuaCoQuyTac: false };
+  const danhSach = kq.danhSach.slice(0, TOI_DA_DONG_NGHI_HUU).map((h) => ({
+    id: h.id,
+    ma_quan_nhan: h.ma_quan_nhan,
+    ho_ten_khai_sinh: h.ho_ten_khai_sinh,
+    ngay_nghi_huu: h.ngay_nghi_huu,
+    qua_han: h.qua_han === true,
+  }));
+  return {
+    danhSach,
+    tongSo: kq.danhSach.length,
+    chuaCoQuyTac: kq.chuaCoQuyTac,
+    soChuaXacDinh: kq.soChuaXacDinh,
+  };
 }
 
 // Tong hop trang thai cua moi nguoi (chua xoa mem) vao ngay "homNay".

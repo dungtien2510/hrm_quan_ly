@@ -66,7 +66,7 @@ const MAC_DINH_HAN_CHE = [
   "sap_nghi_huu",
 ];
 
-test("ma tran: 15 bo loc x tai khoan (200 / 403 / 501), chua dang nhap 401, bi tu choi thi khong lo du lieu va co nhat ky", async () => {
+test("ma tran: 15 bo loc x tai khoan (200 / 403 / 409), chua dang nhap 401, bi tu choi thi khong lo du lieu va co nhat ky", async () => {
   const may = await dungMayThu();
   try {
     const khach = {
@@ -84,7 +84,7 @@ test("ma tran: 15 bo loc x tai khoan (200 / 403 / 501), chua dang nhap 401, bi t
         if (ten === "motso" && !MAC_DINH_HAN_CHE.includes(id)) {
           mong = 403;
         } else if (id === "sap_nghi_huu") {
-          mong = 501; // da duoc cap quyen nhung chua co quy tac nghi huu (Buoc 9)
+          mong = 409; // da duoc cap quyen nhung chua nhap quy tac nghi huu (Buoc 9): bao ro, khong tra danh sach rong gia
         }
         assert.strictEqual(
           kq.ma,
@@ -439,9 +439,9 @@ test("du lieu loc sai bi tu choi 400/501 ro rang; tham so la, JSON hong, long qu
     await loi({ canCuoc: "abc" }, 400);
     const nghiHuu = await loi(
       { loc: { dieuKien: [{ id: "sap_nghi_huu", so_thang: 6 }] } },
-      501,
+      409,
     );
-    assert.strictEqual(nghiHuu.ma, "CHUA_CO_BO_LOC");
+    assert.strictEqual(nghiHuu.ma, "CHUA_CO_QUY_TAC");
   } finally {
     await may.dong();
   }

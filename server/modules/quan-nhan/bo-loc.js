@@ -173,7 +173,8 @@ const CAC_BO_LOC = {
     },
   },
 
-  // Gioi han o Buoc 7: can bang quy_tac nghi huu (Buoc 9). Da khai bao de admin cap quyen san.
+  // Sap den tuoi nghi huu: ngay nghi huu tinh tu bang quy_tac (Buoc 9). Gom ca nguoi da qua han. Nguoi khong tinh duoc
+  // ngay (khong quy tac nao khop, hoac quy tac mau thuan) khong nam trong ket qua; chua co quy tac nao thi tra loi ro rang.
   sap_nghi_huu: {
     thamSo: [
       {
@@ -189,12 +190,21 @@ const CAC_BO_LOC = {
         so_thang: z.number().int().min(1).max(120),
       })
       .strict(),
-    bienDich() {
-      throw new LoiNghiepVu(
-        'Bộ lọc "Sắp đến tuổi nghỉ hưu" chưa dùng được: cần bảng quy tắc nghỉ hưu của Bước 9.',
-        501,
-        { ma: "CHUA_CO_BO_LOC" },
-      );
+    bienDich(d, nc) {
+      const { tongHopSapNghiHuu } = require("../quy-tac/nghi-huu");
+      const kq = tongHopSapNghiHuu(nc.db, d.so_thang, { homNay: nc.homNay });
+      if (kq.chuaCoQuyTac) {
+        throw new LoiNghiepVu(
+          'Bộ lọc "Sắp đến tuổi nghỉ hưu" cần có quy tắc nghỉ hưu còn hiệu lực. Quản trị viên hãy nhập quy tắc ở màn hình Quy tắc.',
+          409,
+          { ma: "CHUA_CO_QUY_TAC" },
+        );
+      }
+      const ids = kq.danhSach.map((h) => h.id);
+      if (ids.length === 0) {
+        return { sql: "1 = 0", tham: [] };
+      }
+      return { sql: "q.id IN (" + dauHoi(ids.length) + ")", tham: ids };
     },
   },
 
@@ -492,7 +502,7 @@ const loiLoc = (thongBao, them = {}) =>
 
 // Bien dich bieu thuc loc. kiemTraQuyen(id) phai NEM loi 403 neu tai khoan khong duoc dung bo loc "id".
 // Thu tu kiem tra cho tung dieu kien: bo loc co ton tai -> QUYEN -> tham so (nguoi khong co quyen luon nhan 403, khong biet tham so dung hay sai).
-// nc = { homNay: 'yyyy-mm-dd', idCoMat: id danh muc "Co mat" hoac null }
+// nc = { db, homNay: yyyy-mm-dd, idCoMat: id danh muc "Co mat" hoac null }
 // Tra ve { sql, tham, dsBoLoc }; sql la '' neu khong co dieu kien.
 function bienDichBieuThuc(bieuThuc, nc, kiemTraQuyen) {
   const dsBoLoc = [];
