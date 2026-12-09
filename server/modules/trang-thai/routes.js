@@ -10,6 +10,7 @@ const { ngayDuSangHienThi } = require('../../../shared/bieu-mau.js');
 const { phanTich, guiLoiDuLieu, boc, LoiNghiepVu } = require('../tai-khoan/tien-ich');
 const { trangThaiNgay, timKhoangChong } = require('./trang-thai-ngay');
 const { kiemTraNgayTuongLai } = require('./quy-tac');
+const { kiemTraLechGoiYPhep } = require('../quy-tac/bo-may');
 
 const luocDo = z
   .object({
@@ -17,6 +18,9 @@ const luocDo = z
     tu_ngay: z.string().max(20),
     den_ngay: z.string().max(20).nullable().optional(),
     ly_do_hoac_noi: z.string().max(500).nullable().optional(),
+    // Chi dung cho "Nghi phep" co "den ngay" (Buoc 9): khoang cach de goi y ngay di duong, va ly do khi so ngay lech goi y.
+    khoang_cach_km: z.number().min(0).max(100000).nullable().optional(),
+    ly_do_lech: z.string().trim().min(1).max(500).nullable().optional(),
   })
   .strict();
 
@@ -85,7 +89,30 @@ function dangKyTrangThai(router, boiCanh) {
         { ma: 'TRUNG_KHOANG_NGAY', xungDot: { id: chong.dong_id, trang_thai: chong.ten, tu_ngay: chong.tu_ngay, den_ngay: chong.den_ngay } }
       );
     }
-    return { tu, den, loai };
+    // Nghi phep co "den ngay": so ngay khac goi y theo bang quy tac (phep nam + ngay di duong) thi bat ghi ly do (Buoc 9).
+    // Khong co quy tac / thieu du lieu thi khong co goi y nen khong bat ly do. Phan mem chi canh bao, khong tu quyet.
+    let lech = null;
+    if (loai.ma === 'nghi_phep' && den) {
+      const kq = kiemTraLechGoiYPhep(db, {
+        quanNhanId,
+        tuNgay: tu,
+        denNgay: den,
+        khoangCachKm: typeof du.khoang_cach_km === 'number' ? du.khoang_cach_km : null,
+        boQuaDongId,
+      });
+      if (kq && kq.coGoiY && kq.lech) {
+        if (!du.ly_do_lech) {
+          throw new LoiNghiepVu(
+            'Số ngày nhập (' + kq.soNgayNhap + ') khác gợi ý theo quy tắc (' + kq.goiYTong + ' ngày gồm phép năm và ngày đi đường). ' +
+              'Nếu đúng như vậy, hãy ghi lý do rồi lưu lại.',
+            409,
+            { ma: 'CAN_LY_DO_LECH_PHEP', goiY: kq }
+          );
+        }
+        lech = { soNgayNhap: kq.soNgayNhap, goiYTong: kq.goiYTong, lyDo: du.ly_do_lech };
+      }
+    }
+    return { tu, den, loai, lech };
   }
 
   router.get('/quan-nhan/:id', ...doc, (req, res) => {
@@ -111,11 +138,14 @@ function dangKyTrangThai(router, boiCanh) {
         guiLoiDuLieu(res, goi.truong);
         return;
       }
-      const { tu, den, loai } = chuanBi(goi.du, id, null);
+      const { tu, den, loai, lech } = chuanBi(goi.du, id, null);
       const dongId = db
         .prepare('INSERT INTO trang_thai_quan_nhan (quan_nhan_id, trang_thai_id, tu_ngay, den_ngay, ly_do_hoac_noi) VALUES (?, ?, ?, ?, ?)')
         .run(id, loai.id, tu, den, goi.du.ly_do_hoac_noi || null).lastInsertRowid;
       nhatKy(req, 'them_trang_thai', id, { dongId: Number(dongId), trangThai: loai.ma, tu, den });
+      if (lech) {
+        nhatKy(req, 'phep_lech_goi_y', id, { dongId: Number(dongId), ...lech });
+      }
       res.status(201).json({ id: Number(dongId) });
     })
   );
@@ -134,11 +164,14 @@ function dangKyTrangThai(router, boiCanh) {
         guiLoiDuLieu(res, goi.truong);
         return;
       }
-      const { tu, den, loai } = chuanBi(goi.du, cu.quan_nhan_id, dongId);
+      const { tu, den, loai, lech } = chuanBi(goi.du, cu.quan_nhan_id, dongId);
       db.prepare(
         "UPDATE trang_thai_quan_nhan SET trang_thai_id = ?, tu_ngay = ?, den_ngay = ?, ly_do_hoac_noi = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
       ).run(loai.id, tu, den, goi.du.ly_do_hoac_noi || null, dongId);
       nhatKy(req, 'sua_trang_thai', cu.quan_nhan_id, { dongId, trangThai: loai.ma, tu, den });
+      if (lech) {
+        nhatKy(req, 'phep_lech_goi_y', cu.quan_nhan_id, { dongId, ...lech });
+      }
       res.json({ ok: true });
     })
   );
