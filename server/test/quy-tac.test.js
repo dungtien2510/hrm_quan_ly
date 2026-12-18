@@ -5,7 +5,6 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const ExcelJS = require('exceljs');
 const { dungMayThu, Khach, MAT_KHAU } = require('./tro-giup');
 const { ngayDuongLich } = require('../../shared/ngay-chuoi.js');
 const bm = require('../modules/quy-tac/bo-may');
@@ -38,7 +37,6 @@ test('quyen: chi admin dung duoc moi API quy tac; khong dang nhap 401; bi tu cho
     const goi = [
       ['GET', '/api/quy-tac'],
       ['GET', '/api/quy-tac/dinh-nghia'],
-      ['GET', '/api/quy-tac/xuat-excel'],
       ['GET', '/api/quy-tac/goi-y-phep?quan_nhan_id=1&tu_ngay=10/04/2026'],
       ['GET', '/api/quy-tac/nghi-huu?so_thang=6'],
       ['POST', '/api/quy-tac', { loai: 'nghi_huu', ten: 'x', ket_qua: { tuoi_nam: 1 } }],
@@ -129,45 +127,74 @@ test('them / sua / xoa quy tac: kiem tra dieu kien, ket qua, danh muc, ngay hieu
   }
 });
 
-test('dinh nghia: moi loai quy tac chi liet ke dieu kien va ket qua cua no; xuat Excel co dung noi dung', async () => {
+test('dinh nghia: moi loai chi liet ke dieu kien va ket qua cua no; phep nam doi ten thanh Nghi phep; khong con xuat Excel', async () => {
   const may = await dungMayThu();
   try {
     const admin = await dang(may, 'qtri');
-    const dn = (await admin.goi('GET', '/api/quy-tac/dinh-nghia')).du.loai;
-    assert.deepStrictEqual(dn.map((l) => l.ma), ['nghi_huu', 'phep_nam', 'ngay_di_duong']);
+    const kq = (await admin.goi('GET', '/api/quy-tac/dinh-nghia')).du;
+    const dn = kq.loai;
+    assert.strictEqual(kq.maDoiTuongTinhThang, 'hsq_bs');
+    assert.deepStrictEqual(dn.map((l) => [l.ma, l.nhan]), [['nghi_huu', 'Nghỉ hưu'], ['phep_nam', 'Nghỉ phép'], ['ngay_di_duong', 'Ngày đi đường']]);
     const ten = (ma, khoa) => dn.find((l) => l.ma === ma)[khoa].map((x) => x.ten);
-    assert.ok(ten('nghi_huu', 'dieuKien').includes('nam_sinh_tu') && !ten('nghi_huu', 'dieuKien').includes('nam_cong_tac_tu'));
-    assert.ok(ten('phep_nam', 'dieuKien').includes('nam_cong_tac_den'));
-    assert.deepStrictEqual(ten('ngay_di_duong', 'dieuKien'), ['quan_ham_ids', 'chuc_vu_ids', 'khoang_cach_tu', 'khoang_cach_den']);
+    assert.deepStrictEqual(ten('nghi_huu', 'dieuKien'), ['gioi_tinh', 'quan_ham_ids', 'chuc_vu_ids', 'nam_sinh_tu', 'nam_sinh_den']);
+    assert.deepStrictEqual(ten('phep_nam', 'dieuKien'), ['doi_tuong_ids', 'gioi_tinh', 'nam_cong_tac_tu', 'nam_cong_tac_den', 'thang_cong_tac_tu', 'thang_cong_tac_den']);
+    assert.deepStrictEqual(ten('ngay_di_duong', 'dieuKien'), ['doi_tuong_ids', 'vung_dong_quan', 'khoang_cach_tu', 'khoang_cach_den']);
     assert.deepStrictEqual(ten('nghi_huu', 'ketQua'), ['tuoi_nam', 'tuoi_thang', 'cach_tinh']);
     assert.deepStrictEqual(ten('phep_nam', 'ketQua'), ['so_ngay']);
+    const t = (ma, khoa) => dn.find((l) => l.ma === ma).dieuKien.find((x) => x.ten === khoa);
+    assert.strictEqual(t('phep_nam', 'doi_tuong_ids').danhMuc, 'nhom_doi_tuong');
+    assert.strictEqual(t('ngay_di_duong', 'vung_dong_quan').kieu, 'logic');
+    // 4 nhom doi tuong co san trong danh muc
+    const nhom = (await admin.goi('GET', '/api/danh-muc?loai=nhom_doi_tuong')).du.dong.map((d) => d.ma);
+    assert.deepStrictEqual(nhom, ['si_quan', 'qncn', 'cnvcqp', 'hsq_bs']);
+    // Khong con xuat Excel bang quy tac
+    assert.strictEqual((await admin.goi('GET', '/api/quy-tac/xuat-excel')).ma, 404);
+  } finally {
+    await may.dong();
+  }
+});
 
-    const daiUy = may.db.prepare("SELECT id FROM danh_muc WHERE loai = 'quan_ham' AND ma = 'dai_uy'").get().id;
-    themQuyTac(may.db, 'nghi_huu', 'Nghi huu nam thu', { gioi_tinh: 'nam', quan_ham_ids: [daiUy] }, { tuoi_nam: 50, tuoi_thang: 3, cach_tinh: 'dau_thang_sau' }, { tu: '2020-01-01', canCu: 'Van ban thu A' });
-    themQuyTac(may.db, 'phep_nam', 'Phep thu', { nam_cong_tac_tu: 0, nam_cong_tac_den: 4 }, { so_ngay: 12 }, { dangDung: 0 });
-    const kq = await admin.guiTep('GET', '/api/quy-tac/xuat-excel');
-    assert.strictEqual(kq.ma, 200);
-    assert.match(kq.tieuDe.get('content-disposition'), /bang-quy-tac\.xlsx/);
-    assert.match(kq.tieuDe.get('cache-control'), /no-store/);
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(kq.than);
-    assert.deepStrictEqual(wb.worksheets.map((w) => w.name), ['quy_tac', 'ghi_chu']);
-    const ws = wb.getWorksheet('quy_tac');
-    assert.strictEqual(ws.rowCount, 3);
-    const tieuDe = ws.getRow(1).values.slice(1);
-    const o = (hang, tenCot) => ws.getRow(hang).getCell(tieuDe.indexOf(tenCot) + 1).value;
-    assert.strictEqual(o(2, 'Loại'), 'Nghỉ hưu');
-    assert.strictEqual(o(2, 'Căn cứ'), 'Van ban thu A');
-    assert.strictEqual(o(2, 'Giới tính'), 'Nam');
-    assert.strictEqual(o(2, 'Quân hàm'), 'Đại úy');
-    assert.match(o(2, 'Kết quả'), /^50 năm 3 tháng; Ngày 1 của tháng sau/);
-    assert.strictEqual(o(2, 'Hiệu lực từ'), '01/01/2020');
-    assert.strictEqual(o(2, 'Đang dùng'), 'Có');
-    assert.strictEqual(o(3, 'Loại'), 'Phép năm');
-    assert.strictEqual(o(3, 'Kết quả'), '12 ngày');
-    assert.strictEqual(o(3, 'Năm công tác đến'), 4);
-    assert.strictEqual(o(3, 'Đang dùng'), 'Không');
-    assert.ok(may.db.prepare("SELECT COUNT(*) AS n FROM nhat_ky WHERE hanh_dong = 'xuat_quy_tac'").get().n === 1);
+test('quy tac nghi phep, ngay di duong: doi tuong, so THANG cong tac cho ha si quan, vung dong quan; nhom hsq_bs duoc bao ve', async () => {
+  const may = await dungMayThu();
+  try {
+    const admin = await dang(may, 'qtri');
+    const idNhom = (ma) => may.db.prepare("SELECT id FROM danh_muc WHERE loai = 'nhom_doi_tuong' AND ma = ?").get(ma).id;
+    const [sq, hsq, qncn] = [idNhom('si_quan'), idNhom('hsq_bs'), idNhom('qncn')];
+    const tao = (loai, dieuKien, ketQua = { so_ngay: 12 }) => admin.goi('POST', '/api/quy-tac', { loai, ten: 'Thu ' + loai, dieu_kien: dieuKien, ket_qua: ketQua });
+    const dung = async (loai, dk) => assert.strictEqual((await tao(loai, dk)).ma, 201, JSON.stringify(dk));
+    const sai = async (loai, dk, mau) => {
+      const kq = await tao(loai, dk);
+      assert.strictEqual(kq.ma, 400, JSON.stringify(dk) + ' => ' + kq.ma);
+      assert.match(kq.du.loi, mau, JSON.stringify(dk));
+    };
+    await dung('phep_nam', { doi_tuong_ids: [sq, qncn], nam_cong_tac_tu: 0, nam_cong_tac_den: 4 });
+    await dung('phep_nam', { doi_tuong_ids: [hsq], thang_cong_tac_tu: 0, thang_cong_tac_den: 11 });
+    await dung('phep_nam', { doi_tuong_ids: [hsq] }); // chi doi tuong, khong gioi han cong tac
+    await dung('ngay_di_duong', { doi_tuong_ids: [sq], vung_dong_quan: true, khoang_cach_tu: 0, khoang_cach_den: 50 });
+    await dung('ngay_di_duong', { doi_tuong_ids: [hsq, sq], vung_dong_quan: false, khoang_cach_tu: 50.5 });
+
+    await sai('phep_nam', { doi_tuong_ids: [hsq, sq], thang_cong_tac_tu: 0 }, /riêng cho hạ sĩ quan/);
+    await sai('phep_nam', { doi_tuong_ids: [hsq], nam_cong_tac_tu: 1 }, /số tháng công tác/);
+    await sai('phep_nam', { doi_tuong_ids: [sq], thang_cong_tac_tu: 1 }, /dành riêng/);
+    await sai('phep_nam', { thang_cong_tac_tu: 1 }, /dành riêng/);
+    await sai('phep_nam', { nam_cong_tac_tu: 1, thang_cong_tac_tu: 1 }, /không dùng cả hai/);
+    await sai('phep_nam', { doi_tuong_ids: [hsq], thang_cong_tac_tu: 12, thang_cong_tac_den: 3 }, /không được lớn hơn/);
+    await sai('phep_nam', { doi_tuong_ids: [99999] }, /không có trong danh mục/);
+    await sai('phep_nam', { doi_tuong_ids: [] }, /Điều kiện/);
+    await sai('phep_nam', { quan_ham_ids: [1] }, /quan_ham_ids/); // quan ham chi con o quy tac nghi huu
+    await sai('ngay_di_duong', { chuc_vu_ids: [1] }, /chuc_vu_ids/);
+    await sai('ngay_di_duong', { vung_dong_quan: 'co' }, /Điều kiện/);
+    await sai('ngay_di_duong', { thang_cong_tac_tu: 1 }, /thang_cong_tac_tu/);
+    await sai('nghi_huu', { doi_tuong_ids: [sq] }, /doi_tuong_ids/);
+
+    const ds = (await admin.goi('GET', '/api/quy-tac')).du.quyTac;
+    assert.strictEqual(ds.length, 5);
+    assert.strictEqual(ds.find((q) => q.dieu_kien.vung_dong_quan === true).dieu_kien.vung_dong_quan, true);
+    assert.strictEqual(ds.find((q) => q.dieu_kien.vung_dong_quan === false).dieu_kien.khoang_cach_tu, 50.5);
+    // Nhom ha si quan, binh si khong xoa, khong tat (phan mem dung ma nay)
+    assert.strictEqual((await admin.goi('DELETE', '/api/danh-muc/' + hsq)).ma, 400);
+    assert.strictEqual((await admin.goi('PUT', '/api/danh-muc/' + hsq, { dang_dung: false })).ma, 400);
+    assert.strictEqual((await admin.goi('PUT', '/api/danh-muc/' + hsq, { ten: 'Hạ sĩ quan - binh sĩ' })).ma, 200);
   } finally {
     await may.dong();
   }
@@ -320,42 +347,60 @@ test('nghi huu qua API: the tong quan, bo loc sap_nghi_huu va /api/quy-tac/nghi-
 });
 
 // ---------- Phep nam, ngay di duong ----------
-test('goiYPhep: chon quy tac theo so nam cong tac va khoang cach; thieu du lieu va chua co quy tac khong bi doan', () => {
+test('goiYPhep: doi tuong, THANG cong tac cho ha si quan, vung dong quan; thieu doi tuong thi khong doan', () => {
   const { taoDbThu } = require('./tro-giup-db');
   const db = taoDbThu();
+  const idNhom = (ma) => db.prepare("SELECT id FROM danh_muc WHERE loai = 'nhom_doi_tuong' AND ma = ?").get(ma).id;
+  const [sq, hsq] = [idNhom('si_quan'), idNhom('hsq_bs')];
   const n = nguoi(db, 'nam');
-  db.prepare("UPDATE quan_nhan SET ngay_bat_dau_tinh_tham_nien_chuan = '2020-03-01' WHERE id = ?").run(n.id);
+  const dat = (nhom, batDau) => db.prepare('UPDATE quan_nhan SET nhom_doi_tuong_id = ?, ngay_bat_dau_tinh_tham_nien_chuan = ? WHERE id = ?').run(nhom, batDau, n.id);
   const lay = () => db.prepare('SELECT * FROM quan_nhan WHERE id = ?').get(n.id);
-  const goi = (ngay, km) => bm.goiYPhep({ db, quanNhan: lay(), ngayBatDau: ngay, khoangCachKm: km });
+  const goi = (ngay, km, vung) => bm.goiYPhep({ db, quanNhan: lay(), ngayBatDau: ngay, khoangCachKm: km, vungDongQuan: vung });
 
-  assert.strictEqual(goi('2026-04-10', null).phepNam.trangThai, 'chua_co_quy_tac');
-  themQuyTac(db, 'phep_nam', 'Duoi 5 nam', { nam_cong_tac_tu: 0, nam_cong_tac_den: 4 }, { so_ngay: 12 });
-  themQuyTac(db, 'phep_nam', 'Tu 5 nam', { nam_cong_tac_tu: 5 }, { so_ngay: 15 });
-  themQuyTac(db, 'ngay_di_duong', 'Gan', { khoang_cach_tu: 0, khoang_cach_den: 100 }, { so_ngay: 1 });
-  themQuyTac(db, 'ngay_di_duong', 'Xa', { khoang_cach_tu: 100.5 }, { so_ngay: 2 });
+  themQuyTac(db, 'phep_nam', 'SQ duoi 5 nam', { doi_tuong_ids: [sq], nam_cong_tac_tu: 0, nam_cong_tac_den: 4 }, { so_ngay: 12 });
+  themQuyTac(db, 'phep_nam', 'SQ tu 5 nam', { doi_tuong_ids: [sq], nam_cong_tac_tu: 5 }, { so_ngay: 15 });
+  themQuyTac(db, 'phep_nam', 'HSQ duoi 12 thang', { doi_tuong_ids: [hsq], thang_cong_tac_tu: 0, thang_cong_tac_den: 11 }, { so_ngay: 10 });
+  themQuyTac(db, 'phep_nam', 'HSQ tu 12 thang', { doi_tuong_ids: [hsq], thang_cong_tac_tu: 12 }, { so_ngay: 13 });
+  themQuyTac(db, 'ngay_di_duong', 'SQ thuong gan', { doi_tuong_ids: [sq], vung_dong_quan: false, khoang_cach_tu: 0, khoang_cach_den: 100 }, { so_ngay: 1 });
+  themQuyTac(db, 'ngay_di_duong', 'SQ thuong xa', { doi_tuong_ids: [sq], vung_dong_quan: false, khoang_cach_tu: 100.5 }, { so_ngay: 3 });
+  themQuyTac(db, 'ngay_di_duong', 'SQ vung xa gan', { doi_tuong_ids: [sq], vung_dong_quan: true, khoang_cach_tu: 0, khoang_cach_den: 100 }, { so_ngay: 2 });
+  themQuyTac(db, 'ngay_di_duong', 'SQ vung xa xa', { doi_tuong_ids: [sq], vung_dong_quan: true, khoang_cach_tu: 100.5 }, { so_ngay: 4 });
 
-  let g = goi('2026-04-10', 300);
-  assert.strictEqual(g.soNamCongTac, 6);
-  assert.strictEqual(g.phepNam.soNgay, 15);
-  assert.strictEqual(g.diDuong.soNgay, 2);
-  // 2025-02-28: moi 4 nam 11 thang -> quy tac "duoi 5 nam" (so nam TRON)
-  assert.strictEqual(goi('2025-02-28', 50).phepNam.soNgay, 12);
-  assert.strictEqual(goi('2025-03-01', 50).phepNam.soNgay, 15, 'tron 5 nam dung ngay 1/3');
-  assert.strictEqual(goi('2026-04-10', 100).diDuong.soNgay, 1, 'khoang gom ca hai dau');
-  assert.strictEqual(goi('2026-04-10', 100.2).diDuong.trangThai, 'chua_co_quy_tac', 'ke ho giua hai quy tac: khong doan');
-  assert.strictEqual(goi('2026-04-10', null).diDuong.trangThai, 'thieu_du_lieu');
-  assert.deepStrictEqual(goi('2026-04-10', null).diDuong.thieuGi, ['khoang_cach_km']);
-  // Chua co ngay bat dau tinh tham nien: khong biet so nam cong tac
-  db.prepare('UPDATE quan_nhan SET ngay_bat_dau_tinh_tham_nien_chuan = NULL WHERE id = ?').run(n.id);
-  g = goi('2026-04-10', 300);
-  assert.strictEqual(g.soNamCongTac, null);
+  // Si quan 6 nam: phep theo NAM; ngay di duong doi theo vung dong quan va khoang cach
+  dat(sq, '2020-03-01');
+  let g = goi('2026-04-10', 50, false);
+  assert.deepStrictEqual([g.soNamCongTac, g.phepNam.soNgay, g.phepNam.quyTac.ten], [6, 15, 'SQ tu 5 nam']);
+  assert.strictEqual(g.diDuong.soNgay, 1);
+  assert.strictEqual(goi('2026-04-10', 50, true).diDuong.soNgay, 2, 'dong quan o vung xa: so ngay khac');
+  assert.strictEqual(goi('2026-04-10', 300, false).diDuong.soNgay, 3);
+  assert.strictEqual(goi('2026-04-10', 300, true).diDuong.soNgay, 4);
+  assert.strictEqual(goi('2026-04-10', 300, undefined).diDuong.soNgay, 3, 'khong noi gi = khong o vung xa');
+  assert.strictEqual(goi('2026-04-10', 300, true).vungDongQuan, true);
+  assert.strictEqual(goi('2025-02-28', 50, false).phepNam.soNgay, 12, 'duoi 5 nam tron');
+
+  // Ha si quan, binh si: dem THANG cong tac; khong dung quy tac cua si quan
+  dat(hsq, '2026-01-15');
+  g = goi('2026-04-10', 50, false);
+  assert.deepStrictEqual([g.soThangCongTac, g.phepNam.soNgay, g.phepNam.quyTac.ten], [2, 10, 'HSQ duoi 12 thang']);
+  assert.strictEqual(goi('2027-01-14', 50, false).phepNam.soNgay, 10, '11 thang tron');
+  assert.strictEqual(goi('2027-01-15', 50, false).phepNam.soNgay, 13, 'tron 12 thang');
+  assert.strictEqual(g.diDuong.trangThai, 'chua_co_quy_tac', 'quy tac ngay di duong hien co chi cho si quan');
+
+  // Chua khai doi tuong: khong doan
+  dat(null, '2020-03-01');
+  g = goi('2026-04-10', 50, false);
   assert.strictEqual(g.phepNam.trangThai, 'thieu_du_lieu');
-  assert.deepStrictEqual(g.phepNam.thieuGi, ['nam_cong_tac']);
-  // Quy tac chi hieu luc tu ngay X: dot phep bat dau truoc X khong dung quy tac do
-  db.prepare("UPDATE quan_nhan SET ngay_bat_dau_tinh_tham_nien_chuan = '2020-03-01' WHERE id = ?").run(n.id);
-  db.prepare("UPDATE quy_tac SET hieu_luc_tu = '2026-06-01' WHERE ten = 'Tu 5 nam'").run();
-  assert.strictEqual(goi('2026-04-10', 300).phepNam.trangThai, 'chua_co_quy_tac');
-  assert.strictEqual(goi('2026-06-01', 300).phepNam.soNgay, 15);
+  assert.deepStrictEqual(g.phepNam.thieuGi, ['nhom_doi_tuong']);
+  assert.strictEqual(g.diDuong.trangThai, 'thieu_du_lieu');
+  // Chua co ngay bat dau tinh tham nien (hsq can THANG cong tac)
+  dat(hsq, null);
+  g = goi('2026-04-10', 50, false);
+  assert.strictEqual(g.phepNam.trangThai, 'thieu_du_lieu');
+  assert.ok(g.phepNam.thieuGi.includes('thang_cong_tac'));
+  // Quy tac chi theo doi tuong, khong gioi han cong tac: khong can ngay bat dau
+  themQuyTac(db, 'phep_nam', 'HSQ chung', { doi_tuong_ids: [hsq] }, { so_ngay: 9 });
+  db.prepare("UPDATE quy_tac SET dang_dung = 0 WHERE ten LIKE 'HSQ %' AND ten != 'HSQ chung'").run();
+  assert.strictEqual(goi('2026-04-10', 50, false).phepNam.soNgay, 9);
 });
 
 test('soNgayDaNghi: tinh ngay da nghi va da dang ky trong nam, cat theo nam, bo qua dong dang sua', () => {
@@ -378,37 +423,57 @@ test('soNgayDaNghi: tinh ngay da nghi va da dang ky trong nam, cat theo nam, bo 
   assert.deepStrictEqual(bm.soNgayDaNghi(db, n.id, 2026, { homNay, boQuaDongId: mot }), { nam: 2026, daNghi: 5, daDangKy: 19 });
 });
 
-test('API goi y phep: so ngay nhap khac goi y thi canLyDo; thieu quy tac / thieu du lieu thi khong bat ly do; loi tham so', async () => {
+test('API goi y phep: phep nam, di duong, da di, con lai, vuot; thieu quy tac / du lieu thi khong ket luan; loi tham so', async () => {
   const may = await dungMayThu();
   try {
     const admin = await dang(may, 'qtri');
-    const n = nguoi(may.db, 'nam');
-    may.db.prepare("UPDATE quan_nhan SET ngay_bat_dau_tinh_tham_nien_chuan = '2020-03-01' WHERE id = ?").run(n.id);
+    const sq = may.db.prepare("SELECT id FROM danh_muc WHERE loai = 'nhom_doi_tuong' AND ma = 'si_quan'").get().id;
+    // Nguoi khong co dong trang thai nao (de so phep da dang ky bat dau tu 0)
+    const n = may.db.prepare("SELECT * FROM quan_nhan WHERE gioi_tinh = 'nam' AND id NOT IN (SELECT quan_nhan_id FROM trang_thai_quan_nhan) ORDER BY id LIMIT 1").get();
+    may.db.prepare("UPDATE quan_nhan SET nhom_doi_tuong_id = ?, ngay_bat_dau_tinh_tham_nien_chuan = '2020-03-01' WHERE id = ?").run(sq, n.id);
     const url = (them) => '/api/quy-tac/goi-y-phep?quan_nhan_id=' + n.id + '&' + them;
-    // Chua co quy tac: co so ngay nhap nhung khong co goi y
-    let kq = (await admin.goi('GET', url('tu_ngay=10/04/2026&den_ngay=26/04/2026'))).du;
-    assert.strictEqual(kq.coGoiY, false);
-    assert.strictEqual(kq.canLyDo, false);
-    assert.strictEqual(kq.soNgayNhap, 17);
+    const hoi = async (them) => (await admin.goi('GET', url(them))).du;
+    const phepId = may.db.prepare("SELECT id FROM danh_muc WHERE loai = 'trang_thai' AND ma = 'nghi_phep'").get().id;
 
-    themQuyTac(may.db, 'phep_nam', 'Tu 5 nam', { nam_cong_tac_tu: 5 }, { so_ngay: 15 });
-    themQuyTac(may.db, 'ngay_di_duong', 'Xa', { khoang_cach_tu: 100 }, { so_ngay: 2 });
-    kq = (await admin.goi('GET', url('tu_ngay=10/04/2026&den_ngay=26/04/2026&khoang_cach_km=300'))).du;
-    assert.deepStrictEqual({ coGoiY: kq.coGoiY, goiYTong: kq.goiYTong, soNgayNhap: kq.soNgayNhap, lech: kq.lech, canLyDo: kq.canLyDo }, { coGoiY: true, goiYTong: 17, soNgayNhap: 17, lech: false, canLyDo: false });
-    kq = (await admin.goi('GET', url('tu_ngay=10/04/2026&den_ngay=25/04/2026&khoang_cach_km=300,5'))).du;
-    assert.strictEqual(kq.soNgayNhap, 16);
-    assert.strictEqual(kq.canLyDo, true);
-    assert.strictEqual(kq.goiY.phepNam.quyTac.ten, 'Tu 5 nam');
-    // Chua nhap khoang cach: co quy tac ngay di duong nhung khong biet km -> khong du can cu, khong bat ly do
-    kq = (await admin.goi('GET', url('tu_ngay=10/04/2026&den_ngay=25/04/2026'))).du;
-    assert.strictEqual(kq.coGoiY, false);
-    assert.strictEqual(kq.canLyDo, false);
+    // Chua co quy tac: khong ket luan, khong bao vuot
+    let kq = await hoi('tu_ngay=10/04/2026&den_ngay=26/04/2026');
+    assert.deepStrictEqual([kq.coQuyPhep, kq.coGoiY, kq.vuot, kq.soNgayNhap, kq.conLai], [false, false, false, 17, null]);
+
+    themQuyTac(may.db, 'phep_nam', 'SQ tu 5 nam', { doi_tuong_ids: [sq], nam_cong_tac_tu: 5 }, { so_ngay: 15 });
+    themQuyTac(may.db, 'ngay_di_duong', 'SQ xa', { doi_tuong_ids: [sq], khoang_cach_tu: 100 }, { so_ngay: 2 });
+
+    // 17 ngay, phep 15 (+ 2 di duong rieng): vuot 2 ngay
+    kq = await hoi('tu_ngay=10/04/2026&den_ngay=26/04/2026&khoang_cach_km=300');
+    assert.deepStrictEqual(
+      { cq: kq.coQuyPhep, cg: kq.coGoiY, tong: kq.tongPhepNam, dd: kq.soNgayDiDuong, gy: kq.goiYTong, nhap: kq.soNgayNhap, dk: kq.daNghi.daDangKy, con: kq.conLai, sau: kq.conLaiSauDotNay, vuot: kq.vuot, nv: kq.soNgayVuot },
+      { cq: true, cg: true, tong: 15, dd: 2, gy: 17, nhap: 17, dk: 0, con: 15, sau: -2, vuot: true, nv: 2 }
+    );
+    assert.strictEqual(kq.goiY.phepNam.quyTac.ten, 'SQ tu 5 nam');
+    // Dung 15 ngay: khong vuot
+    kq = await hoi('tu_ngay=10/04/2026&den_ngay=24/04/2026&khoang_cach_km=300,5');
+    assert.deepStrictEqual([kq.vuot, kq.conLaiSauDotNay], [false, 0]);
+
+    // Da dang ky 10 ngay phep trong nam: con lai 5; dot 11 ngay vuot 6; dot 5 ngay vua het
+    const dong = Number(may.db.prepare("INSERT INTO trang_thai_quan_nhan (quan_nhan_id, trang_thai_id, tu_ngay, den_ngay) VALUES (?, ?, '2026-02-01', '2026-02-10')").run(n.id, phepId).lastInsertRowid);
+    kq = await hoi('tu_ngay=10/04/2026&den_ngay=20/04/2026&khoang_cach_km=300');
+    assert.deepStrictEqual([kq.daNghi.daDangKy, kq.conLai, kq.conLaiSauDotNay, kq.vuot, kq.soNgayVuot], [10, 5, -6, true, 6]);
+    kq = await hoi('tu_ngay=10/04/2026&den_ngay=14/04/2026&khoang_cach_km=300');
+    assert.deepStrictEqual([kq.conLaiSauDotNay, kq.vuot], [0, false]);
+    // Dang sua chinh dot do: khong tinh trung
+    kq = await hoi('tu_ngay=01/02/2026&den_ngay=10/02/2026&khoang_cach_km=300&bo_qua_dong=' + dong);
+    assert.deepStrictEqual([kq.daNghi.daDangKy, kq.conLai, kq.vuot], [0, 15, false]);
+    // Chua nhap khoang cach: khong du can cu ngay di duong (khong co goi y tong) nhung phep nam van kiem tra duoc
+    kq = await hoi('tu_ngay=10/04/2026&den_ngay=20/04/2026');
+    assert.deepStrictEqual([kq.coQuyPhep, kq.coGoiY, kq.goiYTong, kq.vuot], [true, false, null, true]);
     assert.strictEqual(kq.goiY.diDuong.trangThai, 'thieu_du_lieu');
-    // Chua nhap den ngay: van co goi y, khong co so ngay nhap
-    kq = (await admin.goi('GET', url('tu_ngay=10/04/2026&khoang_cach_km=300'))).du;
-    assert.strictEqual(kq.goiYTong, 17);
-    assert.strictEqual(kq.soNgayNhap, null);
-    assert.strictEqual(kq.lech, false);
+    // Chua nhap den ngay: co goi y, khong co so ngay nhap, khong bao vuot
+    kq = await hoi('tu_ngay=10/04/2026&khoang_cach_km=300');
+    assert.deepStrictEqual([kq.goiYTong, kq.soNgayNhap, kq.conLaiSauDotNay, kq.vuot], [17, null, null, false]);
+    // Dot vat sang nam sau: chi phan thuoc nam cua "tu ngay" tinh vao phep nam do
+    kq = await hoi('tu_ngay=28/12/2026&den_ngay=05/01/2027&khoang_cach_km=300');
+    assert.deepStrictEqual([kq.soNgayNhap, kq.soNgayNhapTrongNam, kq.daNghi.nam], [9, 4, 2026]);
+    // Vung dong quan duoc chap nhan
+    assert.strictEqual((await admin.goi('GET', url('tu_ngay=10/04/2026&vung_dong_quan=1&khoang_cach_km=300'))).ma, 200);
 
     const loi = async (duongDan, ma) => assert.strictEqual((await admin.goi('GET', duongDan)).ma, ma, duongDan);
     await loi('/api/quy-tac/goi-y-phep?quan_nhan_id=99999&tu_ngay=10/04/2026', 404);
@@ -416,6 +481,7 @@ test('API goi y phep: so ngay nhap khac goi y thi canLyDo; thieu quy tac / thieu
     await loi(url('tu_ngay=10/04/2026&den_ngay=09/04/2026'), 400);
     await loi(url('tu_ngay=10/04/2026&khoang_cach_km=abc'), 400);
     await loi(url('tu_ngay=10/04/2026&khoang_cach_km=-5'), 400);
+    await loi(url('tu_ngay=10/04/2026&vung_dong_quan=2'), 400);
     await loi(url('den_ngay=10/04/2026'), 400);
     await loi('/api/quy-tac/goi-y-phep?tu_ngay=10/04/2026', 400);
     await loi(url('tu_ngay=10/04/2026&khong_co=1'), 400);
@@ -424,61 +490,58 @@ test('API goi y phep: so ngay nhap khac goi y thi canLyDo; thieu quy tac / thieu
   }
 });
 
-test('nhap dot nghi phep: so ngay lech goi y thi bat ghi ly do (409), ghi nhat ky; khong lech hoac khong co goi y thi nhu cu', async () => {
+test('nhap dot nghi phep: so ngay dang ky + phep da dang ky trong nam vuot tong phep nam thi bat ghi ly do (409) va ghi nhat ky', async () => {
   const may = await dungMayThu();
   try {
     const admin = await dang(may, 'qtri');
-    const ids = may.db.prepare('SELECT id FROM quan_nhan WHERE id NOT IN (SELECT quan_nhan_id FROM trang_thai_quan_nhan) ORDER BY id LIMIT 3').all().map((r) => r.id);
+    const sq = may.db.prepare("SELECT id FROM danh_muc WHERE loai = 'nhom_doi_tuong' AND ma = 'si_quan'").get().id;
+    const ids = may.db.prepare('SELECT id FROM quan_nhan WHERE id NOT IN (SELECT quan_nhan_id FROM trang_thai_quan_nhan) ORDER BY id LIMIT 4').all().map((r) => r.id);
     const url = (i) => '/api/trang-thai/quan-nhan/' + ids[i];
     const phep = may.db.prepare("SELECT id FROM danh_muc WHERE loai = 'trang_thai' AND ma = 'nghi_phep'").get().id;
     const demDong = (i) => may.db.prepare('SELECT COUNT(*) AS n FROM trang_thai_quan_nhan WHERE quan_nhan_id = ?').get(ids[i]).n;
-    const body = (them) => ({ trang_thai_id: phep, tu_ngay: '10/04/2026', den_ngay: '25/04/2026', ...them });
-    const nhatKyLech = () => may.db.prepare("SELECT chi_tiet FROM nhat_ky WHERE hanh_dong = 'phep_lech_goi_y' ORDER BY id").all().map((d) => JSON.parse(d.chi_tiet));
+    const body = (them) => ({ trang_thai_id: phep, tu_ngay: '10/04/2026', den_ngay: '24/04/2026', ...them }); // mac dinh 15 ngay
+    const nhatKyVuot = () => may.db.prepare("SELECT chi_tiet FROM nhat_ky WHERE hanh_dong = 'phep_vuot_quy' ORDER BY id").all().map((d) => JSON.parse(d.chi_tiet));
 
     // Chua co quy tac: nhap thoai mai (nhu cu)
-    assert.strictEqual((await admin.goi('POST', url(2), body({ den_ngay: '12/04/2026' }))).ma, 201);
+    assert.strictEqual((await admin.goi('POST', url(3), body({ den_ngay: '30/04/2026' }))).ma, 201);
 
-    for (const id of ids.slice(0, 2)) {
-      may.db.prepare("UPDATE quan_nhan SET ngay_bat_dau_tinh_tham_nien_chuan = '2020-03-01' WHERE id = ?").run(id);
+    for (const id of ids.slice(0, 3)) {
+      may.db.prepare("UPDATE quan_nhan SET nhom_doi_tuong_id = ?, ngay_bat_dau_tinh_tham_nien_chuan = '2020-03-01' WHERE id = ?").run(sq, id);
     }
-    themQuyTac(may.db, 'phep_nam', 'Tu 5 nam', { nam_cong_tac_tu: 5 }, { so_ngay: 15 });
-    themQuyTac(may.db, 'ngay_di_duong', 'Xa', { khoang_cach_tu: 100 }, { so_ngay: 2 });
+    themQuyTac(may.db, 'phep_nam', 'SQ tu 5 nam', { doi_tuong_ids: [sq], nam_cong_tac_tu: 5 }, { so_ngay: 15 });
 
-    // 16 ngay, goi y 17: bi chan, nhac so ngay va khong ghi gi
-    const chan = await admin.goi('POST', url(0), body({ khoang_cach_km: 300 }));
+    // 15 ngay = vua du: duoc, khong can ly do (khong nhap km cung kiem tra duoc vi phep nam khong phu thuoc km)
+    assert.strictEqual((await admin.goi('POST', url(0), body({}))).ma, 201);
+    assert.strictEqual(nhatKyVuot().length, 0);
+    // Them 1 ngay phep nua trong nam: vuot 1 ngay -> bi chan, noi ro so ngay, khong ghi gi
+    const chan = await admin.goi('POST', url(0), body({ tu_ngay: '01/06/2026', den_ngay: '01/06/2026' }));
     assert.strictEqual(chan.ma, 409);
-    assert.strictEqual(chan.du.ma, 'CAN_LY_DO_LECH_PHEP');
-    assert.match(chan.du.loi, /16.*17/);
-    assert.strictEqual(chan.du.goiY.goiYTong, 17);
-    assert.strictEqual(demDong(0), 0);
-    assert.strictEqual(nhatKyLech().length, 0);
-    // Ly do rong / chi khoang trang van bi chan (loi du lieu)
-    assert.strictEqual((await admin.goi('POST', url(0), body({ khoang_cach_km: 300, ly_do_lech: '   ' }))).ma, 400);
-    assert.strictEqual(demDong(0), 0);
-    // Co ly do thi duoc luu va co dong nhat ky rieng
-    const ok = await admin.goi('POST', url(0), body({ khoang_cach_km: 300, ly_do_lech: 'Nghi them theo lenh chi huy' }));
-    assert.strictEqual(ok.ma, 201, JSON.stringify(ok.du));
+    assert.strictEqual(chan.du.ma, 'CAN_LY_DO_VUOT_PHEP');
+    assert.match(chan.du.loi, /16 ngày, vượt tổng phép năm theo quy tắc \(15 ngày\) 1 ngày/);
+    assert.deepStrictEqual([chan.du.goiY.soNgayVuot, chan.du.goiY.daNghi.daDangKy], [1, 15]);
     assert.strictEqual(demDong(0), 1);
-    assert.deepStrictEqual(nhatKyLech(), [{ dongId: ok.du.id, soNgayNhap: 16, goiYTong: 17, lyDo: 'Nghi them theo lenh chi huy' }]);
-    // Dung 17 ngay: khong can ly do, khong co nhat ky lech
-    assert.strictEqual((await admin.goi('POST', url(1), body({ den_ngay: '26/04/2026', khoang_cach_km: 300 }))).ma, 201);
-    assert.strictEqual(nhatKyLech().length, 1);
-    // Thieu khoang cach: khong du can cu de goi y -> khong bat ly do
-    const idKhac = may.db.prepare('SELECT id FROM quan_nhan WHERE id NOT IN (SELECT quan_nhan_id FROM trang_thai_quan_nhan) ORDER BY id LIMIT 1').get().id;
-    may.db.prepare("UPDATE quan_nhan SET ngay_bat_dau_tinh_tham_nien_chuan = '2020-03-01' WHERE id = ?").run(idKhac);
-    assert.strictEqual((await admin.goi('POST', '/api/trang-thai/quan-nhan/' + idKhac, body({}))).ma, 201);
+    // Ly do chi co khoang trang van bi chan; co ly do thi luu va ghi nhat ky rieng
+    assert.strictEqual((await admin.goi('POST', url(0), body({ tu_ngay: '01/06/2026', den_ngay: '01/06/2026', ly_do_vuot_phep: '   ' }))).ma, 400);
+    const ok = await admin.goi('POST', url(0), body({ tu_ngay: '01/06/2026', den_ngay: '01/06/2026', ly_do_vuot_phep: 'Nghi them theo lenh chi huy' }));
+    assert.strictEqual(ok.ma, 201, JSON.stringify(ok.du));
+    assert.deepStrictEqual(nhatKyVuot(), [{ dongId: ok.du.id, nam: 2026, soNgayDotNay: 1, daDangKy: 15, tongPhepNam: 15, soNgayVuot: 1, lyDo: 'Nghi them theo lenh chi huy' }]);
     // Khong co "den ngay" (phep chua ket thuc): khong so sanh
-    const idMo = may.db.prepare('SELECT id FROM quan_nhan WHERE id NOT IN (SELECT quan_nhan_id FROM trang_thai_quan_nhan) ORDER BY id LIMIT 1').get().id;
-    assert.strictEqual((await admin.goi('POST', '/api/trang-thai/quan-nhan/' + idMo, body({ den_ngay: null, tu_ngay: '01/11/2026' }))).ma, 201);
-    // Sua dong da luu thanh so ngay khac nua: lai bi chan, can ly do moi
-    const sua = (them) => admin.goi('PUT', '/api/trang-thai/' + ok.du.id, body({ den_ngay: '28/04/2026', khoang_cach_km: 300, ...them }));
+    assert.strictEqual((await admin.goi('POST', url(1), body({ den_ngay: null }))).ma, 201);
+    // Nguoi khac (khong chung quota): 14 ngay khong vuot
+    assert.strictEqual((await admin.goi('POST', url(2), body({ den_ngay: '23/04/2026' }))).ma, 201);
+    assert.strictEqual(nhatKyVuot().length, 1);
+    // Sua dot 15 ngay (dong dau cua nguoi 0) thanh 16 ngay: tu tinh dot cu nen 16 + 1 ngay da them = 17 > 15 => can ly do
+    const dongDau = may.db.prepare('SELECT id FROM trang_thai_quan_nhan WHERE quan_nhan_id = ? AND tu_ngay = ?').get(ids[0], '2026-04-10').id;
+    const sua = (them) => admin.goi('PUT', '/api/trang-thai/' + dongDau, body({ den_ngay: '25/04/2026', ...them }));
     assert.strictEqual((await sua({})).ma, 409);
-    assert.strictEqual((await sua({ ly_do_lech: 'Gia han' })).ma, 200);
-    assert.strictEqual(nhatKyLech().length, 2);
+    assert.strictEqual((await sua({ ly_do_vuot_phep: 'Gia han' })).ma, 200);
+    assert.strictEqual(nhatKyVuot().length, 2);
+    // Sua ve 14 ngay: 14 + 1 = 15 khong vuot, khong can ly do
+    assert.strictEqual((await admin.goi('PUT', '/api/trang-thai/' + dongDau, body({ den_ngay: '23/04/2026' }))).ma, 200);
+    assert.strictEqual(nhatKyVuot().length, 2);
     // Loai khac (cong tac) khong bi kiem tra
     const congTac = may.db.prepare("SELECT id FROM danh_muc WHERE loai = 'trang_thai' AND ma = 'cong_tac'").get().id;
-    const idCT = may.db.prepare('SELECT id FROM quan_nhan WHERE id NOT IN (SELECT quan_nhan_id FROM trang_thai_quan_nhan) ORDER BY id LIMIT 1').get().id;
-    assert.strictEqual((await admin.goi('POST', '/api/trang-thai/quan-nhan/' + idCT, body({ trang_thai_id: congTac }))).ma, 201);
+    assert.strictEqual((await admin.goi('POST', url(0), body({ trang_thai_id: congTac, tu_ngay: '01/09/2026', den_ngay: '30/09/2026' }))).ma, 201);
   } finally {
     await may.dong();
   }

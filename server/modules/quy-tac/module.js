@@ -5,18 +5,17 @@
 //   POST   /api/quy-tac                     them
 //   PUT    /api/quy-tac/:id                 sua (thay toan bo noi dung)
 //   DELETE /api/quy-tac/:id                 xoa
-//   GET    /api/quy-tac/xuat-excel          xuat bang quy tac ra Excel de nguoi phu trach chinh sach ra soat
-//   GET    /api/quy-tac/goi-y-phep          ?quan_nhan_id=&tu_ngay=dd/mm/yyyy[&den_ngay=][&khoang_cach_km=]  goi y phep + so ngay da nghi
+//   GET    /api/quy-tac/goi-y-phep          ?quan_nhan_id=&tu_ngay=dd/mm/yyyy[&den_ngay=][&khoang_cach_km=][&vung_dong_quan=1]  goi y phep, phep da di, con lai, vuot hay khong
 //   GET    /api/quy-tac/nghi-huu?so_thang=  danh sach sap nghi huu + nguoi chua xac dinh duoc ngay nghi huu
 // Logic tinh nam trong ./bo-may.js. Khong co con so tuoi nghi huu / so ngay phep nao trong ma.
 const { z } = require('zod');
-const ExcelJS = require('exceljs');
 const { chuanHoaNgayDu } = require('../../../shared/ngay-chuoi.js');
-const { ngayDuSangHienThi } = require('../../../shared/bieu-mau.js');
 const { phanTich, guiLoiDuLieu, boc, LoiNghiepVu } = require('../tai-khoan/tien-ich');
-const { LOAI_QUY_TAC, CACH_TINH, luocDoDieuKien, luocDoKetQua, tongHopSapNghiHuu, kiemTraLechGoiYPhep } = require('./bo-may');
+const {
+  LOAI_QUY_TAC, CACH_TINH, MA_DOI_TUONG_TINH_THANG, luocDoDieuKien, luocDoKetQua, tongHopSapNghiHuu, kiemTraQuyPhep, kiemTraDoiTuongThamNien,
+} = require('./bo-may');
 
-const NHAN_LOAI = { nghi_huu: 'Nghỉ hưu', phep_nam: 'Phép năm', ngay_di_duong: 'Ngày đi đường' };
+const NHAN_LOAI = { nghi_huu: 'Nghỉ hưu', phep_nam: 'Nghỉ phép', ngay_di_duong: 'Ngày đi đường' };
 const NHAN_CACH_TINH = {
   ngay_du_tuoi: 'Đúng ngày đủ tuổi (theo ngày sinh)',
   dau_thang_sau: 'Ngày 1 của tháng sau tháng đủ tuổi',
@@ -28,15 +27,23 @@ const TRUONG_DIEU_KIEN = {
   chuc_vu_ids: { kieu: 'danh_muc', danhMuc: 'chuc_vu', nhan: 'Chức vụ (chọn nhiều)' },
   nam_sinh_tu: { kieu: 'so', nhan: 'Năm sinh từ (gồm)' },
   nam_sinh_den: { kieu: 'so', nhan: 'Năm sinh đến (gồm)' },
+  doi_tuong_ids: { kieu: 'danh_muc', danhMuc: 'nhom_doi_tuong', nhan: 'Đối tượng (chọn nhiều)' },
   nam_cong_tac_tu: { kieu: 'so', nhan: 'Số năm công tác từ (năm tròn, gồm)' },
   nam_cong_tac_den: { kieu: 'so', nhan: 'Số năm công tác đến (năm tròn, gồm)' },
-  khoang_cach_tu: { kieu: 'so', nhan: 'Khoảng cách từ (km, gồm)' },
-  khoang_cach_den: { kieu: 'so', nhan: 'Khoảng cách đến (km, gồm)' },
+  thang_cong_tac_tu: { kieu: 'so', nhan: 'Số tháng công tác từ (tháng tròn, gồm)' },
+  thang_cong_tac_den: { kieu: 'so', nhan: 'Số tháng công tác đến (tháng tròn, gồm)' },
+  vung_dong_quan: {
+    kieu: 'logic',
+    nhan: 'Đóng quân ở vùng sâu, vùng xa, vùng biên giới',
+    luaChon: [{ ma: 'co', nhan: 'Có' }, { ma: 'khong', nhan: 'Không' }],
+  },
+  khoang_cach_tu: { kieu: 'so', nhan: 'Khoảng cách từ nơi đóng quân đến nơi nghỉ phép: từ (km, gồm)' },
+  khoang_cach_den: { kieu: 'so', nhan: 'Khoảng cách từ nơi đóng quân đến nơi nghỉ phép: đến (km, gồm)' },
 };
 const DIEU_KIEN_THEO_LOAI = {
   nghi_huu: ['gioi_tinh', 'quan_ham_ids', 'chuc_vu_ids', 'nam_sinh_tu', 'nam_sinh_den'],
-  phep_nam: ['gioi_tinh', 'quan_ham_ids', 'chuc_vu_ids', 'nam_cong_tac_tu', 'nam_cong_tac_den'],
-  ngay_di_duong: ['quan_ham_ids', 'chuc_vu_ids', 'khoang_cach_tu', 'khoang_cach_den'],
+  phep_nam: ['doi_tuong_ids', 'gioi_tinh', 'nam_cong_tac_tu', 'nam_cong_tac_den', 'thang_cong_tac_tu', 'thang_cong_tac_den'],
+  ngay_di_duong: ['doi_tuong_ids', 'vung_dong_quan', 'khoang_cach_tu', 'khoang_cach_den'],
 };
 const KET_QUA_THEO_LOAI = {
   nghi_huu: [
@@ -44,7 +51,7 @@ const KET_QUA_THEO_LOAI = {
     { ten: 'tuoi_thang', kieu: 'so', nhan: 'Tuổi nghỉ hưu: số tháng lẻ (0 đến 11)' },
     { ten: 'cach_tinh', kieu: 'chon', nhan: 'Cách tính ngày nghỉ hưu', luaChon: CACH_TINH.map((ma) => ({ ma, nhan: NHAN_CACH_TINH[ma] })) },
   ],
-  phep_nam: [{ ten: 'so_ngay', kieu: 'so', nhan: 'Số ngày phép năm', batBuoc: true }],
+  phep_nam: [{ ten: 'so_ngay', kieu: 'so', nhan: 'Số ngày nghỉ phép năm', batBuoc: true }],
   ngay_di_duong: [{ ten: 'so_ngay', kieu: 'so', nhan: 'Số ngày đi đường', batBuoc: true }],
 };
 
@@ -67,6 +74,7 @@ const luocDoGoiY = z
     tu_ngay: z.string().max(20),
     den_ngay: z.string().max(20).optional(),
     khoang_cach_km: z.string().max(20).optional(),
+    vung_dong_quan: z.enum(['0', '1']).optional(),
     bo_qua_dong: z.coerce.number().int().min(1).optional(),
   })
   .strict();
@@ -122,6 +130,16 @@ function dangKyQuyTac(router, boiCanh) {
     if (!kq.success) {
       throw new LoiNghiepVu('Kết quả không hợp lệ (' + moTaLoiZod(kq.error) + ')');
     }
+    if (dk.data.doi_tuong_ids) {
+      kiemTraDanhMuc('nhom_doi_tuong', dk.data.doi_tuong_ids, 'Đối tượng');
+    }
+    if (d.loai === 'phep_nam') {
+      const hsq = db.prepare("SELECT id FROM danh_muc WHERE loai = 'nhom_doi_tuong' AND ma = ?").get(MA_DOI_TUONG_TINH_THANG);
+      const loiDt = kiemTraDoiTuongThamNien(dk.data, hsq ? hsq.id : null);
+      if (loiDt) {
+        throw new LoiNghiepVu(loiDt);
+      }
+    }
     if (dk.data.quan_ham_ids) {
       kiemTraDanhMuc('quan_ham', dk.data.quan_ham_ids, 'Quân hàm');
     }
@@ -171,6 +189,7 @@ function dangKyQuyTac(router, boiCanh) {
 
   router.get('/dinh-nghia', chiAdmin, (req, res) => {
     res.json({
+      maDoiTuongTinhThang: MA_DOI_TUONG_TINH_THANG, // nhom nay tinh cong tac theo THANG; cac nhom khac theo NAM
       loai: LOAI_QUY_TAC.map((ma) => ({
         ma,
         nhan: NHAN_LOAI[ma],
@@ -234,69 +253,6 @@ function dangKyQuyTac(router, boiCanh) {
     })
   );
 
-  // Xuat bang quy tac: mot dong mot quy tac, moi dieu kien mot cot, de nguoi phu trach chinh sach doi chieu voi van ban goc.
-  router.get(
-    '/xuat-excel',
-    chiAdmin,
-    boc(async (req, res) => {
-      const tenDm = {};
-      for (const d of db.prepare("SELECT id, ten FROM danh_muc WHERE loai IN ('quan_ham', 'chuc_vu')").all()) {
-        tenDm[d.id] = d.ten;
-      }
-      const dsTen = (ids) => (ids || []).map((id) => tenDm[id] || '#' + id).join(', ');
-      const wb = new ExcelJS.Workbook();
-      wb.creator = 'Phan mem quan ly quan nhan';
-      wb.created = new Date();
-      const ws = wb.addWorksheet('quy_tac');
-      const cot = [
-        ['ID', 8], ['Loại', 16], ['Tên quy tắc', 40], ['Căn cứ', 40], ['Giới tính', 11], ['Quân hàm', 30], ['Chức vụ', 30],
-        ['Năm sinh từ', 12], ['Năm sinh đến', 12], ['Năm công tác từ', 14], ['Năm công tác đến', 14], ['Khoảng cách từ (km)', 16], ['Khoảng cách đến (km)', 16],
-        ['Kết quả', 44], ['Hiệu lực từ', 13], ['Hiệu lực đến', 13], ['Đang dùng', 11],
-      ];
-      ws.columns = cot.map(([tieuDe, rong]) => ({ header: tieuDe, width: rong }));
-      ws.getRow(1).font = { bold: true };
-      ws.getRow(1).alignment = { wrapText: true, vertical: 'middle' };
-      ws.views = [{ state: 'frozen', ySplit: 1 }];
-      const hang = db.prepare('SELECT * FROM quy_tac ORDER BY loai, id').all().map(hienThiQuyTac);
-      for (const q of hang) {
-        const dk = q.dieu_kien;
-        const kq = q.ket_qua;
-        const ketQua = q.loai === 'nghi_huu'
-          ? kq.tuoi_nam + ' năm ' + (kq.tuoi_thang || 0) + ' tháng; ' + (NHAN_CACH_TINH[kq.cach_tinh || 'ngay_du_tuoi'])
-          : kq.so_ngay + ' ngày';
-        ws.addRow([
-          q.id, NHAN_LOAI[q.loai], q.ten, q.can_cu || '', dk.gioi_tinh === 'nam' ? 'Nam' : dk.gioi_tinh === 'nu' ? 'Nữ' : '',
-          dsTen(dk.quan_ham_ids), dsTen(dk.chuc_vu_ids), dk.nam_sinh_tu ?? '', dk.nam_sinh_den ?? '', dk.nam_cong_tac_tu ?? '', dk.nam_cong_tac_den ?? '',
-          dk.khoang_cach_tu ?? '', dk.khoang_cach_den ?? '', ketQua, ngayDuSangHienThi(q.hieu_luc_tu), ngayDuSangHienThi(q.hieu_luc_den), q.dang_dung ? 'Có' : 'Không',
-        ]);
-      }
-      const gc = wb.addWorksheet('ghi_chu');
-      gc.getColumn(1).width = 110;
-      [
-        'GHI CHÚ ĐỂ RÀ SOÁT BẢNG QUY TẮC',
-        '1. Các điều kiện trong một dòng được nối bằng "và"; ô trống = không ràng buộc.',
-        '2. Khoảng "từ - đến" tính CẢ HAI ĐẦU. Hai quy tắc cùng loại có khoảng chạm nhau (vd đến 4 và từ 4) sẽ cùng khớp và phần mềm báo mâu thuẫn.',
-        '3. Số năm công tác tính theo NĂM TRÒN, từ ngày bắt đầu tính thâm niên trong hồ sơ đến ngày bắt đầu đợt phép.',
-        '4. Chọn quy tắc còn hiệu lực: nghỉ hưu theo ngày hôm nay; phép năm và ngày đi đường theo ngày bắt đầu đợt phép.',
-        '5. Không có quy tắc khớp thì phần mềm báo "chưa có quy tắc" chứ không tự đoán.',
-        '6. Căn cứ chỉ là chuỗi do người nhập ghi lại; phần mềm không đối chiếu với văn bản gốc. Cần người phụ trách chính sách đối chiếu.',
-      ].forEach((dong, i) => {
-        gc.addRow([dong]).getCell(1).alignment = { wrapText: true };
-        if (i === 0) {
-          gc.getRow(1).font = { bold: true };
-        }
-      });
-      const buf = await wb.xlsx.writeBuffer();
-      nhatKy(req, 'xuat_quy_tac', null, { dinhDang: 'xlsx', soDong: hang.length });
-      res.set({
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': 'attachment; filename="bang-quy-tac.xlsx"',
-        'Cache-Control': 'no-store',
-      });
-      res.send(Buffer.from(buf));
-    })
-  );
-
   router.get(
     '/goi-y-phep',
     chiAdmin,
@@ -322,11 +278,18 @@ function dangKyQuyTac(router, boiCanh) {
           throw new LoiNghiepVu('Khoảng cách phải là số km hợp lệ');
         }
       }
-      const kq = kiemTraLechGoiYPhep(db, { quanNhanId: q.quan_nhan_id, tuNgay: tu, denNgay: den, khoangCachKm: km, boQuaDongId: q.bo_qua_dong === undefined ? null : q.bo_qua_dong });
+      const kq = kiemTraQuyPhep(db, {
+        quanNhanId: q.quan_nhan_id,
+        tuNgay: tu,
+        denNgay: den,
+        khoangCachKm: km,
+        vungDongQuan: q.vung_dong_quan === '1',
+        boQuaDongId: q.bo_qua_dong === undefined ? null : q.bo_qua_dong,
+      });
       if (!kq) {
         throw new LoiNghiepVu('Không tìm thấy hồ sơ', 404);
       }
-      res.json({ ...kq, canLyDo: kq.coGoiY && kq.lech });
+      res.json(kq);
     })
   );
 

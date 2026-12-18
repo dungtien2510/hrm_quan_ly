@@ -7,6 +7,10 @@
 // Mot quy tac = { loai, dieu_kien (JSON), ket_qua (JSON), hieu_luc_tu, hieu_luc_den }. Dieu kien khong co thi khong rang buoc.
 // Cac dieu kien duoc NOI bang "va". Khoang "tu - den" tinh CA HAI DAU (gom ca tu va den):
 //   - nam cong tac: so nam TRON tu ngay bat dau tinh tham nien den ngay tham chieu.
+//   - thang cong tac: so THANG tron cung cach tinh (dung cho ha si quan, binh si thay cho so nam).
+//   - doi tuong: nhom doi tuong cua quan nhan (si quan, quan nhan chuyen nghiep, cong nhan - vien chuc quoc phong, ha si quan - binh si;
+//     danh muc sua duoc). Quan nhan chua khai doi tuong thi quy tac can doi tuong bao "thieu du lieu", khong doan.
+//   - vung dong quan: dot phep nay co "dong quan o vung sau, vung xa, vung bien gioi" hay khong (nhap luc dang ky, khong luu ho so).
 //   - khoang cach: km (so thap phan duoc).
 // Ngay tham chieu de chon quy tac con hieu luc: nghi huu = hom nay; phep nam va ngay di duong = ngay bat dau dot phep.
 // Ket qua chon quy tac: ok | chua_co_quy_tac | mau_thuan (nhieu quy tac cung khop) | thieu_du_lieu (khong du thong tin de ket luan).
@@ -16,25 +20,37 @@ const { tinhTuoi, ngayDuongLich } = require('../../../shared/ngay-chuoi.js');
 const LOAI_QUY_TAC = ['nghi_huu', 'phep_nam', 'ngay_di_duong'];
 const CACH_TINH = ['ngay_du_tuoi', 'dau_thang_sau', 'cuoi_thang'];
 const MA_TRANG_THAI_NGHI_PHEP = 'nghi_phep'; // ma cua trang thai "Nghi phep" trong danh_muc (loai trang_thai)
+// Ma (khong phai con so) cua nhom "Ha si quan, binh si" trong danh_muc loai nhom_doi_tuong: nhom nay tinh cong tac theo THANG.
+const MA_DOI_TUONG_TINH_THANG = 'hsq_bs';
 
 // ---------- Kiem tra noi dung quy tac (dieu kien, ket qua) ----------
 const danhSachId = z.array(z.number().int().min(1)).min(1).max(100);
 const namSinh = z.number().int().min(1900).max(2200);
 const soNam = z.number().int().min(0).max(80);
+const soThangCT = z.number().int().min(0).max(1200);
 const soKm = z.number().min(0).max(100000);
 const tuDenHopLe = (d, tu, den) => d[tu] === undefined || d[den] === undefined || d[tu] <= d[den];
 
+const coKhoa = (d, ...ks) => ks.some((k) => d[k] !== undefined);
+
 function luocDoDieuKien(loai) {
-  const phan = { quan_ham_ids: danhSachId.optional(), chuc_vu_ids: danhSachId.optional() };
+  const phan = {};
   if (loai === 'nghi_huu') {
+    phan.quan_ham_ids = danhSachId.optional();
+    phan.chuc_vu_ids = danhSachId.optional();
     phan.gioi_tinh = z.enum(['nam', 'nu']).optional();
     phan.nam_sinh_tu = namSinh.optional();
     phan.nam_sinh_den = namSinh.optional();
   } else if (loai === 'phep_nam') {
+    phan.doi_tuong_ids = danhSachId.optional();
     phan.gioi_tinh = z.enum(['nam', 'nu']).optional();
     phan.nam_cong_tac_tu = soNam.optional();
     phan.nam_cong_tac_den = soNam.optional();
+    phan.thang_cong_tac_tu = soThangCT.optional();
+    phan.thang_cong_tac_den = soThangCT.optional();
   } else if (loai === 'ngay_di_duong') {
+    phan.doi_tuong_ids = danhSachId.optional();
+    phan.vung_dong_quan = z.boolean().optional();
     phan.khoang_cach_tu = soKm.optional();
     phan.khoang_cach_den = soKm.optional();
   } else {
@@ -45,7 +61,30 @@ function luocDoDieuKien(loai) {
     .strict()
     .refine((d) => tuDenHopLe(d, 'nam_sinh_tu', 'nam_sinh_den'), '"Năm sinh từ" không được lớn hơn "đến"')
     .refine((d) => tuDenHopLe(d, 'nam_cong_tac_tu', 'nam_cong_tac_den'), '"Số năm công tác từ" không được lớn hơn "đến"')
-    .refine((d) => tuDenHopLe(d, 'khoang_cach_tu', 'khoang_cach_den'), '"Khoảng cách từ" không được lớn hơn "đến"');
+    .refine((d) => tuDenHopLe(d, 'thang_cong_tac_tu', 'thang_cong_tac_den'), '"Số tháng công tác từ" không được lớn hơn "đến"')
+    .refine((d) => tuDenHopLe(d, 'khoang_cach_tu', 'khoang_cach_den'), '"Khoảng cách từ" không được lớn hơn "đến"')
+    .refine(
+      (d) => !(coKhoa(d, 'nam_cong_tac_tu', 'nam_cong_tac_den') && coKhoa(d, 'thang_cong_tac_tu', 'thang_cong_tac_den')),
+      'Chỉ dùng "số năm công tác" hoặc "số tháng công tác", không dùng cả hai'
+    );
+}
+
+// Rang buoc giua "doi tuong" va cach tinh cong tac cua quy tac phep nam (can biet id nhom ha si quan, binh si; idHsq null = chua co nhom do).
+// Tra ve cau thong bao loi hoac null. Ha si quan, binh si tinh theo THANG; cac doi tuong khac tinh theo NAM.
+function kiemTraDoiTuongThamNien(dk, idHsq) {
+  const ids = dk.doi_tuong_ids;
+  const coHsq = idHsq !== null && idHsq !== undefined && Array.isArray(ids) && ids.includes(idHsq);
+  const chiHsq = coHsq && ids.length === 1;
+  if (coHsq && !chiHsq) {
+    return 'Hạ sĩ quan, binh sĩ tính công tác theo số THÁNG còn các đối tượng khác theo số NĂM: hãy tạo quy tắc riêng cho hạ sĩ quan, binh sĩ';
+  }
+  if (chiHsq && coKhoa(dk, 'nam_cong_tac_tu', 'nam_cong_tac_den')) {
+    return 'Quy tắc dành cho hạ sĩ quan, binh sĩ dùng "số tháng công tác", không dùng "số năm công tác"';
+  }
+  if (!chiHsq && coKhoa(dk, 'thang_cong_tac_tu', 'thang_cong_tac_den')) {
+    return '"Số tháng công tác" chỉ dùng cho quy tắc dành riêng cho hạ sĩ quan, binh sĩ';
+  }
+  return null;
 }
 
 function luocDoKetQua(loai) {
@@ -147,10 +186,23 @@ function khopMotQuyTac(dk, tt) {
   if (dk.chuc_vu_ids !== undefined && !dk.chuc_vu_ids.includes(tt.chuc_vu_id)) {
     return khong; // khong co chuc vu thi khong thuoc danh sach chuc vu
   }
+  if (dk.doi_tuong_ids !== undefined) {
+    if (tt.nhom_doi_tuong_id === null || tt.nhom_doi_tuong_id === undefined) {
+      thieu.push('nhom_doi_tuong'); // ho so chua khai doi tuong: khong ket luan
+    } else if (!dk.doi_tuong_ids.includes(tt.nhom_doi_tuong_id)) {
+      return khong;
+    }
+  }
+  if (dk.vung_dong_quan !== undefined && (tt.vung_dong_quan === true) !== dk.vung_dong_quan) {
+    return khong;
+  }
   if (!kiemSo('nam_sinh', tt.nam_sinh, dk.nam_sinh_tu, dk.nam_sinh_den)) {
     return khong;
   }
   if (!kiemSo('nam_cong_tac', tt.nam_cong_tac, dk.nam_cong_tac_tu, dk.nam_cong_tac_den)) {
+    return khong;
+  }
+  if (!kiemSo('thang_cong_tac', tt.thang_cong_tac, dk.thang_cong_tac_tu, dk.thang_cong_tac_den)) {
     return khong;
   }
   if (!kiemSo('khoang_cach_km', tt.khoang_cach_km, dk.khoang_cach_tu, dk.khoang_cach_den)) {
@@ -275,6 +327,15 @@ function soNamCongTac(chuanBatDau, ngay) {
   return t ? t.tuoi : null;
 }
 
+// So THANG tron tu ngay bat dau tinh tham nien den ngay tham chieu (dung cho ha si quan, binh si); null neu chua co ngay bat dau.
+function soThangCongTac(chuanBatDau, ngay) {
+  if (!chuanBatDau) {
+    return null;
+  }
+  const t = tinhTuoi(chuanBatDau, ngay);
+  return t ? t.soThang : null;
+}
+
 function ketQuaSoNgay(c) {
   if (c.trangThai === 'ok') {
     return { trangThai: 'ok', soNgay: c.quyTac.ket_qua.so_ngay, quyTac: rutGon(c.quyTac) };
@@ -283,24 +344,31 @@ function ketQuaSoNgay(c) {
 }
 
 // Goi y so ngay phep nam va ngay di duong cho mot dot phep bat dau ngay "ngayBatDau" (ISO).
-// khoangCachKm: so km tu noi o den noi nghi (null/undefined = chua nhap). Moi phan tra ve mot trong cac trang thai o dau file.
-function goiYPhep({ db, quanNhan, ngayBatDau, khoangCachKm }) {
+// khoangCachKm: so km tu noi dong quan den noi nghi phep (null/undefined = chua nhap).
+// vungDongQuan: dong quan o vung sau, vung xa, vung bien gioi (true/false; mac dinh false). Moi phan tra ve mot trong cac trang thai o dau file.
+function goiYPhep({ db, quanNhan, ngayBatDau, khoangCachKm, vungDongQuan = false }) {
   const soNam = soNamCongTac(quanNhan.ngay_bat_dau_tinh_tham_nien_chuan, ngayBatDau);
+  const soThang = soThangCongTac(quanNhan.ngay_bat_dau_tinh_tham_nien_chuan, ngayBatDau);
   const km = typeof khoangCachKm === 'number' && Number.isFinite(khoangCachKm) ? khoangCachKm : null;
   const tt = {
     gioi_tinh: quanNhan.gioi_tinh,
     quan_ham_id: quanNhan.quan_ham_id,
     chuc_vu_id: quanNhan.chuc_vu_id === undefined ? null : quanNhan.chuc_vu_id,
+    nhom_doi_tuong_id: quanNhan.nhom_doi_tuong_id === undefined ? null : quanNhan.nhom_doi_tuong_id,
     nam_sinh: Number(String(quanNhan.ngay_sinh).slice(0, 4)),
     nam_cong_tac: soNam,
+    thang_cong_tac: soThang,
     khoang_cach_km: km,
+    vung_dong_quan: vungDongQuan === true,
   };
   const phep = taiQuyTac(db, 'phep_nam', ngayBatDau);
   const diDuong = taiQuyTac(db, 'ngay_di_duong', ngayBatDau);
   return {
     ngayBatDau,
     soNamCongTac: soNam,
+    soThangCongTac: soThang,
     khoangCachKm: km,
+    vungDongQuan: vungDongQuan === true,
     phepNam: ketQuaSoNgay(chonQuyTac(phep.ds, tt)),
     diDuong: ketQuaSoNgay(chonQuyTac(diDuong.ds, tt)),
     quyTacHong: phep.hong.length + diDuong.hong.length,
@@ -330,27 +398,50 @@ function soNgayDaNghi(db, quanNhanId, nam, tuyChon = {}) {
   return { nam, daNghi, daDangKy };
 }
 
-// So sanh so ngay cua mot khoang nghi phep (tuNgay - denNgay, ISO) voi goi y (phep nam + ngay di duong).
-// coGoiY = false khi khong du can cu de goi y (chua co quy tac, thieu du lieu, mau thuan) - luc do KHONG bat buoc ghi ly do.
-// Ngay di duong chi bo qua (tinh 0) khi don vi khong dung quy tac ngay di duong nao.
-function kiemTraLechGoiYPhep(db, { quanNhanId, tuNgay, denNgay, khoangCachKm = null, boQuaDongId = null }) {
+// Kiem tra mot khoang nghi phep (tuNgay - denNgay, ISO) voi QUY PHEP NAM cua nam (tinh theo nam cua tuNgay):
+//   conLai           = tong phep nam theo quy tac - so ngay phep da dang ky trong nam (khong tinh khoang dang sua)
+//   conLaiSauDotNay  = conLai - so ngay cua khoang nay nam trong nam do (khoang vat sang nam sau: phan nam sau khong tinh o day)
+//   vuot             = conLaiSauDotNay < 0  -> admin phai ghi ly do (phan mem chi canh bao, khong chan)
+// Ngay di duong duoc goi y rieng va KHONG tru vao phep nam (cach hieu hien tai; sua o day neu don vi tinh khac).
+// coQuyPhep = false khi khong co quy tac phep nam duy nhat de ket luan (chua co quy tac, thieu du lieu, mau thuan): luc do KHONG bat buoc ghi ly do.
+// coGoiY = coQuyPhep va co the xac dinh ngay di duong (co quy tac khop, hoac don vi khong dung quy tac ngay di duong nao).
+function kiemTraQuyPhep(db, { quanNhanId, tuNgay, denNgay, khoangCachKm = null, vungDongQuan = false, boQuaDongId = null }) {
   const quanNhan = db.prepare('SELECT * FROM quan_nhan WHERE id = ? AND da_xoa = 0').get(quanNhanId);
   if (!quanNhan) {
     return null;
   }
-  const goiY = goiYPhep({ db, quanNhan, ngayBatDau: tuNgay, khoangCachKm });
-  const daNghi = soNgayDaNghi(db, quanNhanId, Number(tuNgay.slice(0, 4)), { boQuaDongId });
+  const goiY = goiYPhep({ db, quanNhan, ngayBatDau: tuNgay, khoangCachKm, vungDongQuan });
+  const nam = Number(tuNgay.slice(0, 4));
+  const daNghi = soNgayDaNghi(db, quanNhanId, nam, { boQuaDongId });
   const soNgayNhap = denNgay ? soNgayGiua(tuNgay, denNgay) : null;
+  const soNgayNhapTrongNam = denNgay ? giaoNgay(tuNgay, denNgay, nam + '-01-01', nam + '-12-31') : null;
   const diDuongKhongDung = goiY.diDuong.trangThai === 'chua_co_quy_tac' && goiY.diDuong.soQuyTac === 0;
-  if (goiY.phepNam.trangThai !== 'ok' || (goiY.diDuong.trangThai !== 'ok' && !diDuongKhongDung)) {
-    return { coGoiY: false, lech: false, soNgayNhap, goiY, daNghi };
-  }
-  const goiYTong = goiY.phepNam.soNgay + (goiY.diDuong.trangThai === 'ok' ? goiY.diDuong.soNgay : 0);
-  return { coGoiY: true, goiYTong, soNgayNhap, lech: soNgayNhap !== null && soNgayNhap !== goiYTong, goiY, daNghi };
+  const coQuyPhep = goiY.phepNam.trangThai === 'ok';
+  const coGoiY = coQuyPhep && (goiY.diDuong.trangThai === 'ok' || diDuongKhongDung);
+  const tongPhepNam = coQuyPhep ? goiY.phepNam.soNgay : null;
+  const soNgayDiDuong = coGoiY ? (goiY.diDuong.trangThai === 'ok' ? goiY.diDuong.soNgay : 0) : null;
+  const conLai = coQuyPhep ? tongPhepNam - daNghi.daDangKy : null;
+  const conLaiSauDotNay = conLai !== null && soNgayNhapTrongNam !== null ? conLai - soNgayNhapTrongNam : null;
+  const vuot = conLaiSauDotNay !== null && conLaiSauDotNay < 0;
+  return {
+    coQuyPhep,
+    coGoiY,
+    tongPhepNam,
+    soNgayDiDuong,
+    goiYTong: coGoiY ? tongPhepNam + soNgayDiDuong : null,
+    soNgayNhap,
+    soNgayNhapTrongNam,
+    daNghi,
+    conLai,
+    conLaiSauDotNay,
+    vuot,
+    soNgayVuot: vuot ? -conLaiSauDotNay : 0,
+    goiY,
+  };
 }
 
 module.exports = {
   LOAI_QUY_TAC, CACH_TINH, luocDoDieuKien, luocDoKetQua, taiQuyTac, chonQuyTac, khopMotQuyTac,
   tinhNghiHuu, tinhNghiHuuVoiQuyTac, tongHopSapNghiHuu, danhSachSapNghiHuu,
-  goiYPhep, soNgayDaNghi, kiemTraLechGoiYPhep, congThang, soNgayGiua, soNamCongTac,
+  goiYPhep, soNgayDaNghi, kiemTraQuyPhep, kiemTraDoiTuongThamNien, MA_DOI_TUONG_TINH_THANG, congThang, soNgayGiua, soNamCongTac, soThangCongTac,
 };
