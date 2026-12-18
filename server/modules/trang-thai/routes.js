@@ -10,7 +10,7 @@ const { ngayDuSangHienThi } = require('../../../shared/bieu-mau.js');
 const { phanTich, guiLoiDuLieu, boc, LoiNghiepVu } = require('../tai-khoan/tien-ich');
 const { trangThaiNgay, timKhoangChong } = require('./trang-thai-ngay');
 const { kiemTraNgayTuongLai } = require('./quy-tac');
-const { kiemTraLechGoiYPhep } = require('../quy-tac/bo-may');
+const { kiemTraQuyPhep } = require('../quy-tac/bo-may');
 
 const luocDo = z
   .object({
@@ -18,9 +18,11 @@ const luocDo = z
     tu_ngay: z.string().max(20),
     den_ngay: z.string().max(20).nullable().optional(),
     ly_do_hoac_noi: z.string().max(500).nullable().optional(),
-    // Chi dung cho "Nghi phep" co "den ngay" (Buoc 9): khoang cach de goi y ngay di duong, va ly do khi so ngay lech goi y.
+    // Chi dung cho "Nghi phep" co "den ngay" (Buoc 9): khoang cach va vung dong quan (de goi y ngay di duong, khong luu vao ho so),
+    // va ly do khi so ngay dang ky cong voi phep da dang ky trong nam vuot tong phep nam theo quy tac.
     khoang_cach_km: z.number().min(0).max(100000).nullable().optional(),
-    ly_do_lech: z.string().trim().min(1).max(500).nullable().optional(),
+    vung_dong_quan: z.boolean().nullable().optional(),
+    ly_do_vuot_phep: z.string().trim().min(1).max(500).nullable().optional(),
   })
   .strict();
 
@@ -89,27 +91,36 @@ function dangKyTrangThai(router, boiCanh) {
         { ma: 'TRUNG_KHOANG_NGAY', xungDot: { id: chong.dong_id, trang_thai: chong.ten, tu_ngay: chong.tu_ngay, den_ngay: chong.den_ngay } }
       );
     }
-    // Nghi phep co "den ngay": so ngay khac goi y theo bang quy tac (phep nam + ngay di duong) thi bat ghi ly do (Buoc 9).
-    // Khong co quy tac / thieu du lieu thi khong co goi y nen khong bat ly do. Phan mem chi canh bao, khong tu quyet.
+    // Nghi phep co "den ngay": so ngay dang ky cong voi phep da dang ky trong nam vuot tong phep nam theo bang quy tac thi bat ghi ly do (Buoc 9).
+    // Khong co quy tac phep nam duy nhat de ket luan thi khong bat ly do. Phan mem chi canh bao, khong tu quyet, khong chan.
     let lech = null;
     if (loai.ma === 'nghi_phep' && den) {
-      const kq = kiemTraLechGoiYPhep(db, {
+      const kq = kiemTraQuyPhep(db, {
         quanNhanId,
         tuNgay: tu,
         denNgay: den,
         khoangCachKm: typeof du.khoang_cach_km === 'number' ? du.khoang_cach_km : null,
+        vungDongQuan: du.vung_dong_quan === true,
         boQuaDongId,
       });
-      if (kq && kq.coGoiY && kq.lech) {
-        if (!du.ly_do_lech) {
+      if (kq && kq.coQuyPhep && kq.vuot) {
+        if (!du.ly_do_vuot_phep) {
           throw new LoiNghiepVu(
-            'Số ngày nhập (' + kq.soNgayNhap + ') khác gợi ý theo quy tắc (' + kq.goiYTong + ' ngày gồm phép năm và ngày đi đường). ' +
-              'Nếu đúng như vậy, hãy ghi lý do rồi lưu lại.',
+            'Đợt phép này ' + kq.soNgayNhapTrongNam + ' ngày, cộng với ' + kq.daNghi.daDangKy + ' ngày phép đã đăng ký trong năm ' + kq.daNghi.nam +
+              ' là ' + (kq.soNgayNhapTrongNam + kq.daNghi.daDangKy) + ' ngày, vượt tổng phép năm theo quy tắc (' + kq.tongPhepNam + ' ngày) ' + kq.soNgayVuot +
+              ' ngày. Nếu đúng như vậy, hãy ghi lý do rồi lưu lại.',
             409,
-            { ma: 'CAN_LY_DO_LECH_PHEP', goiY: kq }
+            { ma: 'CAN_LY_DO_VUOT_PHEP', goiY: kq }
           );
         }
-        lech = { soNgayNhap: kq.soNgayNhap, goiYTong: kq.goiYTong, lyDo: du.ly_do_lech };
+        lech = {
+          nam: kq.daNghi.nam,
+          soNgayDotNay: kq.soNgayNhapTrongNam,
+          daDangKy: kq.daNghi.daDangKy,
+          tongPhepNam: kq.tongPhepNam,
+          soNgayVuot: kq.soNgayVuot,
+          lyDo: du.ly_do_vuot_phep,
+        };
       }
     }
     return { tu, den, loai, lech };
@@ -144,7 +155,7 @@ function dangKyTrangThai(router, boiCanh) {
         .run(id, loai.id, tu, den, goi.du.ly_do_hoac_noi || null).lastInsertRowid;
       nhatKy(req, 'them_trang_thai', id, { dongId: Number(dongId), trangThai: loai.ma, tu, den });
       if (lech) {
-        nhatKy(req, 'phep_lech_goi_y', id, { dongId: Number(dongId), ...lech });
+        nhatKy(req, 'phep_vuot_quy', id, { dongId: Number(dongId), ...lech });
       }
       res.status(201).json({ id: Number(dongId) });
     })
@@ -170,7 +181,7 @@ function dangKyTrangThai(router, boiCanh) {
       ).run(loai.id, tu, den, goi.du.ly_do_hoac_noi || null, dongId);
       nhatKy(req, 'sua_trang_thai', cu.quan_nhan_id, { dongId, trangThai: loai.ma, tu, den });
       if (lech) {
-        nhatKy(req, 'phep_lech_goi_y', cu.quan_nhan_id, { dongId, ...lech });
+        nhatKy(req, 'phep_vuot_quy', cu.quan_nhan_id, { dongId, ...lech });
       }
       res.json({ ok: true });
     })

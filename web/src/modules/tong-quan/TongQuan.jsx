@@ -118,15 +118,27 @@ function SapNghiHuu({ the }) {
                   <td>
                     <Link to={"/quan-nhan/" + h.id}>{h.ho_ten_khai_sinh}</Link>
                   </td>
-                  <td>{ngayDuSangHienThi(h.ngay_nghi_huu)}</td>
+                  <td>
+                    {ngayDuSangHienThi(h.ngay_nghi_huu)}
+                    {h.qua_han && <span className="the-vang">đã quá hạn</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {ds.length >= 50 && (
-        <p className="phu">Chỉ hiện tối đa 50 người đầu tiên.</p>
+      {the.tongSo > ds.length && (
+        <p className="phu">
+          Có {the.tongSo} người, chỉ hiện {ds.length} người đầu tiên.
+        </p>
+      )}
+      {!the.chuaCoQuyTac && the.soChuaXacDinh > 0 && (
+        <p className="phu">
+          {the.soChuaXacDinh} quân nhân chưa tính được ngày nghỉ hưu (chưa có
+          quy tắc khớp, hoặc có nhiều quy tắc cùng khớp). Kiểm tra ở màn hình
+          Quy tắc.
+        </p>
       )}
     </section>
   );

@@ -508,6 +508,8 @@ function taoDuLieuGia(db, tuyChon = {}) {
         don_vi_id: id("don_vi", maDonVi),
         quan_ham_id: id("quan_ham", maHam),
         chuc_vu_id: id("chuc_vu", maChucVu),
+        // Khong dung so ngau nhien o day de cac bo du lieu gia cu khong doi.
+        nhom_doi_tuong_id: id("nhom_doi_tuong", laSiQuan ? "si_quan" : "hsq_bs"),
         ...cotNgayThieu(
           "ngay_bo_nhiem_chuc_vu",
           ngayThieu(Math.max(namNhapNgu, namNay - so(1, 4)), so(1, 12), null),

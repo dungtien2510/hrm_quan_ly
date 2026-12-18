@@ -17,7 +17,7 @@ test('moi tai khoan doc duoc danh muc, chi admin ghi; danh muc ngung dung bi an'
     const admin = await dang(may, 'qtri');
     const motso = await dang(may, 'motso');
     const loai = (await motso.goi('GET', '/api/danh-muc/loai')).du.loai;
-    assert.strictEqual(loai.length, 11);
+    assert.strictEqual(loai.length, 12);
     const tt = (await motso.goi('GET', '/api/danh-muc?loai=trang_thai')).du;
     assert.strictEqual(tt.dong.length, 6);
     assert.strictEqual(tt.loai.coTinhLaVang, true);

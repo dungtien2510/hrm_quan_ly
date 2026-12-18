@@ -4,7 +4,8 @@ import { goiApi } from "../../api.js";
 // BoLoc.jsx: giao dien dung "bieu thuc loc" (nhieu dieu kien, noi va/hoac, nhom mot cap) cho API tim-kiem.
 // Cac bo loc va tham so cua chung do MAY CHU gui ve (/tim-kiem/dinh-nghia), giao dien khong tu biet bo loc nao co.
 
-const CHUA_DUNG = new Set(["sap_nghi_huu"]); // may chu tra 501 cho den khi co bang quy tac nghi huu (Buoc 9)
+// Bo loc may chu chua cho dung (hien khong co). "sap_nghi_huu" da dung duoc tu Buoc 9; chua co quy tac thi may chu tra 409 va giao dien hien loi.
+const CHUA_DUNG = new Set();
 
 let boDem = 0;
 const khoaMoi = () => {

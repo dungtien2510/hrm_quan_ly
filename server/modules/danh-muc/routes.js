@@ -20,6 +20,8 @@ const LOAI_DANH_MUC = [
   { loai: 'doi_tuong_chinh_sach', nhan: 'Đối tượng chính sách' },
   { loai: 'hoc_ham_hoc_vi', nhan: 'Học hàm, học vị' },
   { loai: 'hinh_thuc_dao_tao', nhan: 'Hình thức đào tạo' },
+  // Ma "hsq_bs" duoc quy tac phep nam dung de biet nhom tinh cong tac theo thang: khong xoa, khong tat.
+  { loai: 'nhom_doi_tuong', nhan: 'Đối tượng (nhóm)', baoVe: ['hsq_bs'] },
 ];
 const THEO_LOAI = Object.fromEntries(LOAI_DANH_MUC.map((l) => [l.loai, l]));
 
