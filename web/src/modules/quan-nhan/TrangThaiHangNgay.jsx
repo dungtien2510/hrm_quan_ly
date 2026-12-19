@@ -32,9 +32,18 @@ function lyDoKhongGoiY(g) {
         ds.push(ten + ": chưa có quy tắc phù hợp với người này");
       }
     } else if (p.trangThai === "thieu_du_lieu") {
-      ds.push(ten + ": thiếu " + [...new Set((p.thieuGi || []).map((k) => NHAN_THIEU[k] || k))].join(", "));
+      ds.push(
+        ten +
+          ": thiếu " +
+          [...new Set((p.thieuGi || []).map((k) => NHAN_THIEU[k] || k))].join(
+            ", ",
+          ),
+      );
     } else if (p.trangThai === "mau_thuan") {
-      ds.push(ten + ": có nhiều quy tắc cùng khớp (mâu thuẫn), cần sửa ở màn hình Quy tắc");
+      ds.push(
+        ten +
+          ": có nhiều quy tắc cùng khớp (mâu thuẫn), cần sửa ở màn hình Quy tắc",
+      );
     }
   }
   return ds;
@@ -56,18 +65,22 @@ function KhoiGoiYPhep({ goiY, lyDo, doiLyDo, hienLyDo, dangSua }) {
     <div className="goi-y-hang">
       {goiY.coQuyPhep ? (
         <div className="thanh-cong">
-          Nghỉ phép năm: <strong>{goiY.tongPhepNam} ngày</strong> (quy tắc: {g.phepNam.quyTac.ten}).
+          Nghỉ phép năm: <strong>{goiY.tongPhepNam} ngày</strong> (quy tắc:{" "}
+          {g.phepNam.quyTac.ten}).
           {g.diDuong.trangThai === "ok" && (
             <>
               {" "}
-              Ngày đi đường: <strong>{goiY.soNgayDiDuong} ngày</strong> (quy tắc: {g.diDuong.quyTac.ten}), tính riêng, không trừ vào phép năm.
+              Ngày đi đường: <strong>{goiY.soNgayDiDuong} ngày</strong> (quy
+              tắc: {g.diDuong.quyTac.ten}), tính riêng, không trừ vào phép năm.
             </>
           )}
         </div>
       ) : null}
       {lyDoThieu.length > 0 && (
         <div className="canh-bao">
-          {goiY.coQuyPhep ? "Chưa có gợi ý ngày đi đường:" : "Chưa có gợi ý số ngày phép:"}
+          {goiY.coQuyPhep
+            ? "Chưa có gợi ý ngày đi đường:"
+            : "Chưa có gợi ý số ngày phép:"}
           <ul>
             {lyDoThieu.map((d) => (
               <li key={d}>{d}</li>
@@ -76,14 +89,25 @@ function KhoiGoiYPhep({ goiY, lyDo, doiLyDo, hienLyDo, dangSua }) {
         </div>
       )}
       <p className="phu">
-        Năm {goiY.daNghi.nam}: phép đã đi {goiY.daNghi.daNghi} ngày (đến hôm nay), tổng đã đăng ký{" "}
-        {goiY.daNghi.daDangKy} ngày{dangSua ? " (không tính đợt đang sửa)" : ""}
-        {goiY.coQuyPhep && <>; còn lại <strong>{Math.max(0, goiY.conLai)} ngày</strong> (chưa tính đợt này)</>}.
+        Năm {goiY.daNghi.nam}: phép đã đi {goiY.daNghi.daNghi} ngày (đến hôm
+        nay), tổng đã đăng ký {goiY.daNghi.daDangKy} ngày
+        {dangSua ? " (không tính đợt đang sửa)" : ""}
+        {goiY.coQuyPhep && (
+          <>
+            ; còn lại <strong>{Math.max(0, goiY.conLai)} ngày</strong> (chưa
+            tính đợt này)
+          </>
+        )}
+        .
       </p>
       {goiY.soNgayNhap !== null && (
         <p className="phu">
           Đợt này {goiY.soNgayNhapTrongNam} ngày trong năm {goiY.daNghi.nam}
-          {goiY.soNgayNhapTrongNam !== goiY.soNgayNhap ? " (cả đợt " + goiY.soNgayNhap + " ngày, phần sang năm sau tính vào phép năm sau)" : ""}
+          {goiY.soNgayNhapTrongNam !== goiY.soNgayNhap
+            ? " (cả đợt " +
+              goiY.soNgayNhap +
+              " ngày, phần sang năm sau tính vào phép năm sau)"
+            : ""}
           {goiY.coQuyPhep && goiY.conLaiSauDotNay !== null && (
             <>
               {goiY.vuot ? "; " : "; sau đợt này còn "}
@@ -100,7 +124,9 @@ function KhoiGoiYPhep({ goiY, lyDo, doiLyDo, hienLyDo, dangSua }) {
       {(goiY.vuot || hienLyDo) && (
         <>
           <div className="canh-bao">
-            Số ngày đăng ký cộng với phép đã đăng ký trong năm vượt tổng phép năm theo quy tắc. Nếu đúng như vậy, hãy ghi lý do (bắt buộc); lý do được ghi vào nhật ký.
+            Số ngày đăng ký cộng với phép đã đăng ký trong năm vượt tổng phép
+            năm theo quy tắc. Nếu đúng như vậy, hãy ghi lý do (bắt buộc); lý do
+            được ghi vào nhật ký.
           </div>
           <label>
             Lý do khi vượt phép năm *
@@ -241,7 +267,10 @@ export default function TrangThaiHangNgay({ quanNhanId, laAdmin, khiThayDoi }) {
       return undefined;
     }
     let huy = false;
-    const p = new URLSearchParams({ quan_nhan_id: String(quanNhanId), tu_ngay: tuNgayGoc });
+    const p = new URLSearchParams({
+      quan_nhan_id: String(quanNhanId),
+      tu_ngay: tuNgayGoc,
+    });
     if (MAU_NGAY.test(denNgayGoc)) {
       p.set("den_ngay", denNgayGoc);
     }
@@ -272,7 +301,17 @@ export default function TrangThaiHangNgay({ quanNhanId, laAdmin, khiThayDoi }) {
       huy = true;
       clearTimeout(hen);
     };
-  }, [laAdmin, laNghiPhep, tuNgayGoc, denNgayGoc, km, vung, dangSua, quanNhanId, xuLyLoiApi]);
+  }, [
+    laAdmin,
+    laNghiPhep,
+    tuNgayGoc,
+    denNgayGoc,
+    km,
+    vung,
+    dangSua,
+    quanNhanId,
+    xuLyLoiApi,
+  ]);
 
   function datLaiPhuNghiPhep() {
     setKm("");
@@ -420,7 +459,8 @@ export default function TrangThaiHangNgay({ quanNhanId, laAdmin, khiThayDoi }) {
                 <span>Đóng quân ở vùng sâu, vùng xa, vùng biên giới</span>
               </label>
               <label>
-                Khoảng cách từ nơi đóng quân đến nơi nghỉ phép (km, để gợi ý ngày đi đường)
+                Khoảng cách từ nơi đóng quân đến nơi nghỉ phép (km, để gợi ý
+                ngày đi đường)
                 <input
                   inputMode="decimal"
                   value={km}
@@ -429,7 +469,8 @@ export default function TrangThaiHangNgay({ quanNhanId, laAdmin, khiThayDoi }) {
               </label>
               {dangSua && (
                 <p className="phu goi-y-hang">
-                  Khoảng cách và vùng đóng quân không được lưu trong hồ sơ: khi sửa đợt phép, hãy nhập lại để gợi ý ngày đi đường đúng.
+                  Khoảng cách và vùng đóng quân không được lưu trong hồ sơ: khi
+                  sửa đợt phép, hãy nhập lại để gợi ý ngày đi đường đúng.
                 </p>
               )}
               <KhoiGoiYPhep

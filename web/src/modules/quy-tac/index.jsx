@@ -10,7 +10,7 @@ export default {
       duongDan: "/quy-tac",
       thuTu: 820,
       chiAdmin: true,
-      bieuTuong: "chung",
+      bieuTuong: "lich",
     },
   ],
   routes: [{ duongDan: "/quy-tac", phanTu: <QuanLyQuyTac /> }],
